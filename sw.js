@@ -1,0 +1,52 @@
+/**
+ * Service Worker — guarda o aplicativo no aparelho para abrir sem internet.
+ * Ao publicar uma nova versão, altere VERSAO para forçar a atualização do cache.
+ * As chamadas à API (POST) nunca passam pelo cache.
+ */
+const VERSAO = 'direcional-v1.0.0';
+const APP = [
+  './', 'index.html', 'manifest.webmanifest', 'css/app.css',
+  'core/app.js', 'core/api.js', 'core/auth.js', 'core/config.js', 'core/db.js', 'core/sync.js', 'core/ui.js',
+  'modules/auth/telas.js', 'modules/menu/menu.js', 'modules/sync/tela.js', 'modules/admin/admin.js',
+  'icons/simbolo-d.svg', 'icons/simbolo-d-branco.svg', 'icons/icon-192.png', 'icons/icon-512.png',
+  'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(APP)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys()
+    .then((ks) => Promise.all(ks.filter((k) => k !== VERSAO && k !== 'fontes').map((k) => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return; // API e envios: sempre rede
+  const url = new URL(req.url);
+
+  // Fontes do Google: cache em execução (funciona offline depois da 1ª visita)
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+    e.respondWith(caches.open('fontes').then(async (c) => {
+      const hit = await c.match(req);
+      const rede = fetch(req).then((r) => { if (r.ok || r.type === 'opaque') c.put(req, r.clone()); return r; }).catch(() => hit);
+      return hit || rede;
+    }));
+    return;
+  }
+  if (url.origin !== location.origin) return;
+
+  // Navegação: devolve o app guardado (rotas são por #)
+  if (req.mode === 'navigate') {
+    e.respondWith(fetch(req).catch(() => caches.match('index.html')));
+    return;
+  }
+  // Arquivos do app: cache primeiro, atualiza em segundo plano
+  e.respondWith(caches.open(VERSAO).then(async (c) => {
+    const hit = await c.match(req);
+    const rede = fetch(req).then((r) => { if (r.ok) c.put(req, r.clone()); return r; }).catch(() => hit);
+    return hit || rede;
+  }));
+});
