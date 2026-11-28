@@ -3,12 +3,15 @@
  * Stores:
  *   OBRAS, USUARIOS, PERFIS, USUARIO_OBRA, MODULOS, PARAMETROS  → cópia local dos dados sincronizados
  *   fila      → operações aguardando/confirmadas pela sincronização
- *   arquivos  → fotos/documentos pendentes de envio (a partir da Fase 2)
+ *   arquivos  → fotos e assinaturas (enviadas ao servidor antes das operações que as usam)
  *   meta      → sessão, dispositivo, datas da última sincronização
  */
 const NOME = 'direcional';
-const VERSAO = 1;
-export const ENTIDADES = ['OBRAS', 'USUARIOS', 'PERFIS', 'USUARIO_OBRA', 'MODULOS', 'PARAMETROS'];
+const VERSAO = 2;
+export const ENTIDADES = ['OBRAS', 'USUARIOS', 'PERFIS', 'USUARIO_OBRA', 'MODULOS', 'PARAMETROS',
+  // Fase 2 — Ferramentaria
+  'FUNCIONARIOS', 'CATEGORIAS', 'LOCALIZACOES', 'FORNECEDORES', 'EQUIPAMENTOS', 'LACRES', 'EMPRESTIMOS',
+  'PENDENCIAS', 'MANUTENCOES', 'SOLICITACOES'];
 
 let conexao = null;
 
@@ -31,9 +34,15 @@ function abrir() {
         f.createIndex('idempotency_key', 'idempotency_key', { unique: true });
       }
       if (!db.objectStoreNames.contains('arquivos')) db.createObjectStore('arquivos', { keyPath: 'id' });
+      const arq = req.transaction.objectStore('arquivos');
+      if (!arq.indexNames.contains('status')) arq.createIndex('status', 'status');
       if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'chave' });
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const d = req.result;
+      d.onversionchange = () => { d.close(); location.reload(); }; // outra aba abriu versão nova do banco
+      resolve(d);
+    };
     req.onerror = () => reject(req.error);
   });
   return conexao;

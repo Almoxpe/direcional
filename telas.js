@@ -3,6 +3,7 @@
  */
 import { h, trocar, icone, toast, campo } from '../../core/ui.js';
 import { auth } from '../../core/auth.js';
+import { VERSAO_APP } from '../../core/versao.js';
 import { db } from '../../core/db.js';
 import { CONFIG } from '../../core/config.js';
 import { sync } from '../../core/sync.js';
@@ -70,7 +71,7 @@ export async function telaLogin(raiz, { navegar }) {
   trocar(raiz, h('main', { class: 'tela-login' },
     h('div', { class: 'login-cartao' }, logo(), form,
       h('p', { class: 'login-rodape' }, 'Esqueceu o PIN? Peça um PIN provisório à Administração.'),
-      h('p', { class: 'login-versao' }, 'Versão ' + CONFIG.VERSAO))));
+      h('p', { class: 'login-versao' }, 'Versão ' + VERSAO_APP))));
   (ultimoEmail ? form.pin : form.email).focus();
 }
 

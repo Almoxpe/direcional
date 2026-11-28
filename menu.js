@@ -21,6 +21,10 @@ export async function obraAtiva() {
 
 export async function telaObras(raiz, { navegar }) {
   const obras = await obrasDisponiveis();
+  const parar = sync.ouvir(async () => {
+    if (sync.emAndamento || !raiz.isConnected) return;
+    if ((await obrasDisponiveis()).length !== obras.length) navegar('/obras');
+  });
   const escolher = async (id) => { await db.meta('obra_ativa', id); navegar('/menu'); };
   const cards = obras.map((o) => h('button', { class: 'card-obra', onclick: () => escolher(o.id) },
     icone('obra', 'ico ico-grande'),
@@ -35,6 +39,7 @@ export async function telaObras(raiz, { navegar }) {
     cards.length ? h('div', { class: 'grade-obras' }, cards)
       : vazio(navigator.onLine ? 'Você ainda não tem acesso a nenhuma obra. Fale com a Administração.'
         : 'Sem dados offline. Conecte-se para carregar suas obras.', 'obra')));
+  return parar;
 }
 
 export async function telaMenu(raiz, { navegar }) {
@@ -60,12 +65,13 @@ export async function telaMenu(raiz, { navegar }) {
       h('span', { class: 'ind-sub' }, `${c.CONFLITO} conflito(s) · ${c.ERRO} erro(s)`)) : null);
 
   const cards = modulos.filter((m) => m.codigo !== 'ADMIN' || auth.tem('admin.acessar')).map((m) => {
-    const disponivel = m.disponivel;
+    const disponivel = m.disponivel && (m.codigo !== 'FERRAMENTARIA' || auth.tem('ferr.consultar'));
     return h('button', {
       class: 'card-modulo' + (disponivel ? '' : ' card-breve'),
       disabled: !disponivel,
       'aria-label': m.nome + (disponivel ? '' : ' (em breve)'),
-      onclick: () => { if (m.codigo === 'ADMIN') navegar('/admin/obras'); }
+      'data-teste': 'modulo-' + m.codigo.toLowerCase(),
+      onclick: () => { if (m.codigo === 'ADMIN') navegar('/admin/obras'); else if (m.codigo === 'FERRAMENTARIA') navegar('/ferr'); }
     },
     icone(m.icone, 'ico ico-modulo'),
     h('strong', {}, m.nome),
@@ -77,4 +83,13 @@ export async function telaMenu(raiz, { navegar }) {
     indicadores,
     h('h2', { class: 'subtitulo' }, 'Módulos'),
     modulos.length ? h('div', { class: 'grade-modulos' }, cards) : vazio('Carregando módulos… conecte-se à internet na primeira vez.', 'modulos')));
+
+  // redesenha quando uma sincronização termina e mudou algo visível (ex.: primeira carga de dados)
+  const assinatura = (mods, cont, ult) => JSON.stringify([mods.map((m) => [m.id, m.ativo, m.disponivel]), cont.aguardando, cont.CONFLITO + cont.ERRO, ult]);
+  const atual = assinatura(modulos, c, ultima);
+  return sync.ouvir(async () => {
+    if (sync.emAndamento || !raiz.isConnected) return;
+    const mods = (await db.todos('MODULOS')).filter((m) => m.ativo).sort((a, b) => a.ordem - b.ordem);
+    if (assinatura(mods, await sync.contadores(), await db.meta('ultima_sync')) !== atual) navegar('/menu');
+  });
 }

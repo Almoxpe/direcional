@@ -3,11 +3,14 @@
  * Ao publicar uma nova versão, altere VERSAO para forçar a atualização do cache.
  * As chamadas à API (POST) nunca passam pelo cache.
  */
-const VERSAO = 'direcional-v1.0.0';
+const VERSAO = 'direcional-v2.0.0';
 const APP = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'core/app.js', 'core/api.js', 'core/auth.js', 'core/config.js', 'core/db.js', 'core/sync.js', 'core/ui.js',
+  'core/app.js', 'core/api.js', 'core/auth.js', 'core/config.js', 'core/db.js', 'core/sync.js', 'core/ui.js', 'core/versao.js',
   'modules/auth/telas.js', 'modules/menu/menu.js', 'modules/sync/tela.js', 'modules/admin/admin.js',
+  'modules/ferramentaria/inicio.js', 'modules/ferramentaria/comum.js', 'modules/ferramentaria/local.js', 'modules/ferramentaria/liberar.js',
+  'modules/ferramentaria/devolver.js', 'modules/ferramentaria/consulta.js', 'modules/ferramentaria/gestao.js', 'modules/ferramentaria/cadastros.js',
+  'modules/ferramentaria/relatorios.js', 'vendor/jsQR.js', 'vendor/xlsx.mini.min.js',
   'icons/simbolo-d.svg', 'icons/simbolo-d-branco.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'
 ];
