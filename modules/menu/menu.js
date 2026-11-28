@@ -1,0 +1,80 @@
+/**
+ * Seleção de obra e menu principal.
+ */
+import { h, trocar, icone, vazio, relativo, selo } from '../../core/ui.js';
+import { auth } from '../../core/auth.js';
+import { db } from '../../core/db.js';
+import { sync } from '../../core/sync.js';
+
+export async function obrasDisponiveis() {
+  const permitidas = auth.sessao?.obras || [];
+  const todas = await db.todos('OBRAS');
+  return todas.filter((o) => o.ativo && permitidas.includes(o.id)).sort((a, b) => a.codigo.localeCompare(b.codigo));
+}
+
+export async function obraAtiva() {
+  const id = await db.meta('obra_ativa');
+  if (id === 'REGIONAL' && auth.sessao?.regional) return { id: 'REGIONAL', codigo: 'Regional', nome: 'Todas as obras' };
+  const o = id ? await db.get('OBRAS', id) : null;
+  return o && o.ativo && (auth.sessao?.obras || []).includes(o.id) ? o : null;
+}
+
+export async function telaObras(raiz, { navegar }) {
+  const obras = await obrasDisponiveis();
+  const escolher = async (id) => { await db.meta('obra_ativa', id); navegar('/menu'); };
+  const cards = obras.map((o) => h('button', { class: 'card-obra', onclick: () => escolher(o.id) },
+    icone('obra', 'ico ico-grande'),
+    h('strong', {}, o.codigo),
+    h('span', {}, [o.nome, o.cidade && `${o.cidade}${o.uf ? '/' + o.uf : ''}`].filter(Boolean).join(' · ') || 'Obra ' + o.codigo)));
+  if (auth.sessao?.regional) {
+    cards.unshift(h('button', { class: 'card-obra card-regional', onclick: () => escolher('REGIONAL') },
+      icone('painel', 'ico ico-grande'), h('strong', {}, 'Visão regional'), h('span', {}, `${obras.length} obras`)));
+  }
+  trocar(raiz, h('section', { class: 'conteudo' },
+    h('h1', { class: 'titulo-tela' }, 'Selecione a obra'),
+    cards.length ? h('div', { class: 'grade-obras' }, cards)
+      : vazio(navigator.onLine ? 'Você ainda não tem acesso a nenhuma obra. Fale com a Administração.'
+        : 'Sem dados offline. Conecte-se para carregar suas obras.', 'obra')));
+}
+
+export async function telaMenu(raiz, { navegar }) {
+  const obra = await obraAtiva();
+  if (!obra) {
+    const obras = await obrasDisponiveis();
+    if (obras.length === 1 && !auth.sessao?.regional) { await db.meta('obra_ativa', obras[0].id); return navegar('/menu'); }
+    return navegar('/obras');
+  }
+  const modulos = (await db.todos('MODULOS')).filter((m) => m.ativo).sort((a, b) => a.ordem - b.ordem);
+  const c = await sync.contadores();
+  const ultima = await db.meta('ultima_sync');
+
+  const indicadores = h('div', { class: 'indicadores' },
+    h('button', { class: 'indicador', onclick: () => navegar('/obras') },
+      h('span', { class: 'ind-rotulo' }, 'Obra ativa'), h('strong', {}, obra.codigo),
+      h('span', { class: 'ind-sub' }, obra.nome || (obra.id === 'REGIONAL' ? 'Todas as obras' : 'Trocar obra'))),
+    h('button', { class: 'indicador' + (c.aguardando ? ' ind-alerta' : ''), onclick: () => navegar('/sync') },
+      h('span', { class: 'ind-rotulo' }, 'Aguardando sincronização'), h('strong', {}, String(c.aguardando)),
+      h('span', { class: 'ind-sub' }, 'Última: ' + relativo(ultima))),
+    (c.CONFLITO + c.ERRO) ? h('button', { class: 'indicador ind-erro', onclick: () => navegar('/sync') },
+      h('span', { class: 'ind-rotulo' }, 'Precisam de atenção'), h('strong', {}, String(c.CONFLITO + c.ERRO)),
+      h('span', { class: 'ind-sub' }, `${c.CONFLITO} conflito(s) · ${c.ERRO} erro(s)`)) : null);
+
+  const cards = modulos.filter((m) => m.codigo !== 'ADMIN' || auth.tem('admin.acessar')).map((m) => {
+    const disponivel = m.disponivel;
+    return h('button', {
+      class: 'card-modulo' + (disponivel ? '' : ' card-breve'),
+      disabled: !disponivel,
+      'aria-label': m.nome + (disponivel ? '' : ' (em breve)'),
+      onclick: () => { if (m.codigo === 'ADMIN') navegar('/admin/obras'); }
+    },
+    icone(m.icone, 'ico ico-modulo'),
+    h('strong', {}, m.nome),
+    disponivel ? null : selo(`Em breve · Fase ${m.fase}`, 'neutro'));
+  });
+
+  trocar(raiz, h('section', { class: 'conteudo' },
+    h('h1', { class: 'titulo-tela' }, `Olá, ${(auth.usuario?.nome || '').split(' ')[0] || 'bem-vindo'}`),
+    indicadores,
+    h('h2', { class: 'subtitulo' }, 'Módulos'),
+    modulos.length ? h('div', { class: 'grade-modulos' }, cards) : vazio('Carregando módulos… conecte-se à internet na primeira vez.', 'modulos')));
+}
