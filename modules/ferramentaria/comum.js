@@ -132,7 +132,7 @@ async function prepararFoto(file, gps, carimbo) {
  * Precisa ser chamada direto do clique do usuário.
  * @returns Promise<{id, dataUrl, gps}|null>
  */
-export function tirarFoto({ tipo, obraId, funcionarioId = '', equipamentoId = '', exigirGps = false, frontal = false, carimbo = '' }) {
+export function tirarFoto({ tipo, obraId, funcionarioId = '', equipamentoId = '', exigirGps = false, frontal = false, carimbo = '', extra = {} }) {
   const input = h('input', { type: 'file', accept: 'image/*', capture: frontal ? 'user' : 'environment', class: 'oculto', 'data-teste': 'entrada-foto' });
   document.body.append(input);
   const gpsP = obterGps({ obrigatorio: exigirGps }).catch((e) => e);
@@ -148,7 +148,7 @@ export function tirarFoto({ tipo, obraId, funcionarioId = '', equipamentoId = ''
         const dataUrl = await prepararFoto(file, gps, carimbo);
         const id = crypto.randomUUID();
         await sync.guardarArquivo({ id, tipo, obra_id: obraId, funcionario_id: funcionarioId, equipamento_id: equipamentoId, mime: 'image/jpeg',
-          base64: dataUrl, latitude: gps?.latitude ?? '', longitude: gps?.longitude ?? '', capturado_em: new Date().toISOString() });
+          base64: dataUrl, latitude: gps?.latitude ?? '', longitude: gps?.longitude ?? '', capturado_em: new Date().toISOString(), ...extra });
         resolve({ id, dataUrl, gps });
       } catch (e) { toast(e.message, 'erro', 6000); reject(e); }
     }, { once: true });

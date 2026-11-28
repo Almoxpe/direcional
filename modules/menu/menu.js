@@ -1,10 +1,17 @@
 /**
  * Seleção de obra e menu principal.
  */
-import { h, trocar, icone, vazio, relativo, selo } from '../../core/ui.js';
+import { h, trocar, icone, vazio, relativo, selo, toast } from '../../core/ui.js';
 import { auth } from '../../core/auth.js';
 import { db } from '../../core/db.js';
 import { sync } from '../../core/sync.js';
+
+/** Módulo → tela e permissão para abrir. Módulos novos acrescentam a sua linha aqui. */
+const ROTAS_MODULOS = {
+  ADMIN: { caminho: '/admin/obras', perm: 'admin.acessar' },
+  FERRAMENTARIA: { caminho: '/ferr', perm: 'ferr.consultar' },
+  REOBRA: { caminho: '/reobra', perm: 'reobra.consultar' }
+};
 
 export async function obrasDisponiveis() {
   const permitidas = auth.sessao?.obras || [];
@@ -65,13 +72,18 @@ export async function telaMenu(raiz, { navegar }) {
       h('span', { class: 'ind-sub' }, `${c.CONFLITO} conflito(s) · ${c.ERRO} erro(s)`)) : null);
 
   const cards = modulos.filter((m) => m.codigo !== 'ADMIN' || auth.tem('admin.acessar')).map((m) => {
-    const disponivel = m.disponivel && (m.codigo !== 'FERRAMENTARIA' || auth.tem('ferr.consultar'));
+    const rota = ROTAS_MODULOS[m.codigo];
+    const disponivel = m.disponivel && (!rota || !rota.perm || auth.tem(rota.perm));
     return h('button', {
       class: 'card-modulo' + (disponivel ? '' : ' card-breve'),
       disabled: !disponivel,
       'aria-label': m.nome + (disponivel ? '' : ' (em breve)'),
       'data-teste': 'modulo-' + m.codigo.toLowerCase(),
-      onclick: () => { if (m.codigo === 'ADMIN') navegar('/admin/obras'); else if (m.codigo === 'FERRAMENTARIA') navegar('/ferr'); }
+      onclick: () => {
+        if (rota) return navegar(rota.caminho);
+        // módulo liberado no servidor, mas este aparelho ainda tem a versão anterior do app
+        toast('Este módulo chegou numa versão nova do aplicativo. Feche e abra o app (ou recarregue a página) para atualizar.', 'info', 8000);
+      }
     },
     icone(m.icone, 'ico ico-modulo'),
     h('strong', {}, m.nome),

@@ -375,3 +375,23 @@ button.indicador:hover { background: var(--azul-claro); }
   .indicadores-ferr .indicador strong { font-size: 22px; }
   .grade-acoes .card-acao { min-height: 100px; padding: 14px 10px; }
 }
+
+/* =================== Fase 3 — Reobra =================== */
+.msg-erro:empty { display: none; }
+.form-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.input-qtd { width: 110px; text-align: right; }
+.qtd-linha { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--texto-2); }
+.item-problema { border-color: var(--amarelo); background: var(--amarelo-claro); }
+.total-pedido { font-size: 17px; margin: 8px 0; }
+.total-pedido strong { color: var(--azul); }
+.aviso-info { background: var(--azul-claro); color: var(--azul); }
+.barra-acoes { margin-bottom: 12px; }
+.btn-galeria { padding: 0; width: auto; height: auto; }
+.foto-mini-g { width: 64px; height: 64px; }
+.lt-r-reserva::before, .lt-r-solicitacao::before { background: #E09400; }
+.lt-r-aprovacao::before, .lt-r-recebimento::before, .lt-r-cadastro::before { background: var(--verde); }
+.lt-r-reprovacao::before, .lt-r-cancelamento::before, .lt-r-retirada::before { background: var(--vermelho); }
+@media (max-width: 560px) {
+  .form-2col { grid-template-columns: 1fr; }
+  .item .qtd-linha { margin-left: auto; }
+}

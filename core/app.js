@@ -1,7 +1,7 @@
 /**
  * app.js — inicialização, rotas e cabeçalho padrão.
  *
- * Rotas (hash): #/login  #/pin  #/obras  #/menu  #/sync  #/admin/<aba>  #/ferr/<tela>
+ * Rotas (hash): #/login  #/pin  #/obras  #/menu  #/sync  #/admin/<aba>  #/ferr/<tela>  #/reobra/<tela>
  * Para acrescentar um módulo: importe a tela e registre em ROTAS.
  */
 import { h, trocar, icone, toast } from './ui.js';
@@ -14,6 +14,7 @@ import { telaObras, telaMenu, obraAtiva } from '../modules/menu/menu.js';
 import { telaSync } from '../modules/sync/tela.js';
 import { telaAdmin } from '../modules/admin/admin.js';
 import { telaFerramentaria } from '../modules/ferramentaria/inicio.js';
+import { telaReobra } from '../modules/reobra/inicio.js';
 
 const ROTAS = {
   login: { tela: telaLogin, publica: true, semCabecalho: true },
@@ -22,7 +23,8 @@ const ROTAS = {
   menu: { tela: telaMenu, titulo: 'Início' },
   sync: { tela: telaSync, titulo: 'Sincronização' },
   admin: { tela: telaAdmin, titulo: 'Administração' },
-  ferr: { tela: telaFerramentaria, titulo: 'Ferramentaria' }
+  ferr: { tela: telaFerramentaria, titulo: 'Ferramentaria' },
+  reobra: { tela: telaReobra, titulo: 'Reobra' }
 };
 
 const raiz = document.getElementById('app');
