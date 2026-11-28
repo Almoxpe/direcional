@@ -1,7 +1,7 @@
 /**
  * app.js — inicialização, rotas e cabeçalho padrão.
  *
- * Rotas (hash): #/login  #/pin  #/obras  #/menu  #/sync  #/admin/<aba>
+ * Rotas (hash): #/login  #/pin  #/obras  #/menu  #/sync  #/admin/<aba>  #/ferr/<tela>
  * Para acrescentar um módulo: importe a tela e registre em ROTAS.
  */
 import { h, trocar, icone, toast } from './ui.js';
@@ -13,6 +13,7 @@ import { telaLogin, telaTrocarPin } from '../modules/auth/telas.js';
 import { telaObras, telaMenu, obraAtiva } from '../modules/menu/menu.js';
 import { telaSync } from '../modules/sync/tela.js';
 import { telaAdmin } from '../modules/admin/admin.js';
+import { telaFerramentaria } from '../modules/ferramentaria/inicio.js';
 
 const ROTAS = {
   login: { tela: telaLogin, publica: true, semCabecalho: true },
@@ -20,7 +21,8 @@ const ROTAS = {
   obras: { tela: telaObras, titulo: 'Obras' },
   menu: { tela: telaMenu, titulo: 'Início' },
   sync: { tela: telaSync, titulo: 'Sincronização' },
-  admin: { tela: telaAdmin, titulo: 'Administração' }
+  admin: { tela: telaAdmin, titulo: 'Administração' },
+  ferr: { tela: telaFerramentaria, titulo: 'Ferramentaria' }
 };
 
 const raiz = document.getElementById('app');
@@ -121,6 +123,7 @@ async function iniciar() {
     navegar('/login');
   });
   window.addEventListener('pin-trocar', () => navegar('/pin'));
+  window.addEventListener('sync-aviso', (e) => toast(e.detail, 'info', 6000));
   const atualizar = () => desenharCabecalho();
   sync.ouvir(atualizar);
   conexao.ouvir(async (on) => {

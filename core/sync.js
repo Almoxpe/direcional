@@ -27,6 +27,35 @@ export const TIPOS = {
 };
 export function registrarTipo(tipo, entidade) { TIPOS[tipo] = entidade; }
 
+/**
+ * Aplicadores locais: para operações que mexem em várias entidades (ex. liberação),
+ * o módulo informa como refletir a operação na cópia local enquanto ela não sobe.
+ * A função recebe a operação e um objeto `local` com put/get/criar, que guarda o estado
+ * anterior de cada registro para desfazer se o servidor recusar.
+ */
+const APLICADORES = {};
+export function registrarAplicador(tipo, fn) { APLICADORES[tipo] = fn; }
+
+function registradorLocal() {
+  const locais = [];
+  const vistos = new Set();
+  const guardar = async (entidade, id) => {
+    const k = entidade + ':' + id;
+    if (vistos.has(k)) return;
+    vistos.add(k);
+    locais.push({ entidade, id, antes: (await db.get(entidade, id)) || null });
+  };
+  return {
+    locais,
+    get: (entidade, id) => db.get(entidade, id),
+    async put(entidade, registro) {
+      await guardar(entidade, registro.id);
+      const atual = await db.get(entidade, registro.id);
+      await db.put(entidade, { ...(atual || {}), ...registro, _pendente: true });
+    }
+  };
+}
+
 const ESPERAS_MS = [5000, 30000, 120000, 600000];
 const ouvintes = new Set();
 let sincronizando = null;
@@ -34,10 +63,16 @@ let seqLocal = 0;
 
 function emitir() { ouvintes.forEach((f) => f()); }
 
-async function aplicarLocal(entidade, registro, pendente) {
-  if (!entidade || !registro) return;
-  const atual = await db.get(entidade, registro.id);
-  await db.put(entidade, pendente ? { ...(atual || {}), ...registro, _pendente: true } : registro);
+/** Desfaz as alterações otimistas de uma operação (estado anterior de cada registro tocado). */
+async function desfazerLocais(o, manterIds = new Set()) {
+  for (const l of (o.locais || []).slice().reverse()) {
+    if (manterIds.has(l.entidade + ':' + l.id)) continue;
+    if (l.antes) await db.put(l.entidade, l.antes); else await db.remover(l.entidade, l.id);
+  }
+}
+
+function avisar(texto) {
+  if (texto) window.dispatchEvent(new CustomEvent('sync-aviso', { detail: texto }));
 }
 
 export const sync = {
@@ -73,8 +108,11 @@ export const sync = {
       confirmado_em: null,
       erro: null
     };
+    const local = registradorLocal();
+    if (APLICADORES[tipo]) await APLICADORES[tipo](op, local);
+    else if (op.entidade && payload?.id) await local.put(op.entidade, payload);
+    op.locais = local.locais;
     await db.put('fila', op);
-    await aplicarLocal(op.entidade, payload, true);
     emitir();
     if (conexao.online) sync.sincronizar().catch(() => {});
     return op;
@@ -88,7 +126,8 @@ export const sync = {
   async contadores() {
     const f = await db.todos('fila');
     const uid = auth.usuario?.id;
-    const c = { PENDENTE: 0, ENVIANDO: 0, CONFIRMADO: 0, CONFLITO: 0, ERRO: 0, outros_usuarios: 0 };
+    const c = { PENDENTE: 0, ENVIANDO: 0, CONFIRMADO: 0, CONFLITO: 0, ERRO: 0, outros_usuarios: 0, arquivos: 0 };
+    (await db.porIndice('arquivos', 'status', 'PENDENTE')).forEach((a) => { if (!uid || a.usuario_id === uid) c.arquivos++; });
     f.forEach((o) => {
       if (uid && o.usuario_id !== uid) { if (['PENDENTE', 'ENVIANDO'].includes(o.status)) c.outros_usuarios++; return; }
       if (o.status in c) c[o.status]++;
@@ -105,6 +144,9 @@ export const sync = {
     const limite = Date.now() - CONFIG.RETER_CONFIRMADAS_DIAS * 86400000;
     const confirmadas = await db.porIndice('fila', 'status', 'CONFIRMADO');
     for (const o of confirmadas) if (new Date(o.confirmado_em).getTime() < limite) await db.remover('fila', o.id);
+    // fotos já enviadas ficam 7 dias no aparelho (consulta offline) e depois são apagadas
+    const enviados = await db.porIndice('arquivos', 'status', 'ENVIADO');
+    for (const a of enviados) if (new Date(a.enviado_em).getTime() < Date.now() - 7 * 86400000) await db.remover('arquivos', a.id);
   },
 
   /** Envia a fila e depois baixa as alterações do servidor. */
@@ -119,6 +161,13 @@ export const sync = {
         await sync.baixar();
         await db.meta('ultima_sync', new Date().toISOString());
         return { enviado };
+      } catch (e) {
+        // falha de rede/servidor: tenta de novo em 10 s (além do ciclo normal de 60 s)
+        if (e?.codigo !== 'NAO_AUTENTICADO') {
+          clearTimeout(sync._retry);
+          sync._retry = setTimeout(() => { if (navigator.onLine) sync.sincronizar().catch(() => {}); }, 10000);
+        }
+        throw e;
       } finally {
         sincronizando = null;
         emitir();
@@ -127,9 +176,43 @@ export const sync = {
     return sincronizando;
   },
 
+  /** Guarda uma foto/assinatura no aparelho para envio (antes das operações que a usam). */
+  async guardarArquivo(arq) {
+    const reg = { ...arq, status: 'PENDENTE', usuario_id: auth.usuario?.id, criado_local_em: new Date().toISOString(), tentativas: 0 };
+    await db.put('arquivos', reg);
+    emitir();
+    return reg;
+  },
+
+  /** Envia as fotos pendentes, uma a uma. Falha de rede interrompe; recusa definitiva marca ERRO. */
+  async enviarArquivos() {
+    const uid = auth.usuario.id;
+    const pend = (await db.porIndice('arquivos', 'status', 'PENDENTE')).filter((a) => a.usuario_id === uid)
+      .sort((a, b) => (a.criado_local_em < b.criado_local_em ? -1 : 1));
+    for (const a of pend) {
+      try {
+        await chamar('arq.enviar', { id: a.id, obra_id: a.obra_id, tipo: a.tipo, mime: a.mime, base64: a.base64,
+          funcionario_id: a.funcionario_id || '', equipamento_id: a.equipamento_id || '', latitude: a.latitude ?? '',
+          longitude: a.longitude ?? '', capturado_em: a.capturado_em || a.criado_local_em });
+        await db.put('arquivos', { ...a, status: 'ENVIADO', enviado_em: new Date().toISOString(), erro: null });
+      } catch (e) {
+        if (e.rede || e.codigo === 'NAO_AUTENTICADO' || e.codigo === 'OCUPADO' || e.codigo === 'INTERNO') throw e;
+        await db.put('arquivos', { ...a, status: 'ERRO', erro: e.message });
+      }
+      emitir();
+    }
+  },
+
   async enviarFila(forcar) {
     const uid = auth.usuario.id;
     let total = 0;
+    try {
+      await sync.enviarArquivos();
+    } catch (e) {
+      sync.agendarNovaTentativa();
+      if (e.codigo === 'NAO_AUTENTICADO') return 0;
+      throw e;
+    }
     for (;;) {
       const agora = Date.now();
       const prontas = (await db.porIndice('fila', 'status', 'PENDENTE'))
@@ -171,11 +254,24 @@ export const sync = {
   async aplicarResultado(o, r) {
     if (r.resultado === 'OK' || r.resultado === 'DUPLICADO') {
       await db.put('fila', { ...o, status: 'CONFIRMADO', confirmado_em: r.confirmado_em || new Date().toISOString(),
-        resultado: r.resultado, erro: null, registro_servidor: r.registro || null });
-      if (r.registro && o.entidade) await db.put(o.entidade, r.registro);
+        resultado: r.resultado, erro: null, registro_servidor: r.registro || null, aviso: r.aviso || null });
+      // troca a versão otimista pela do servidor (registros criados no aparelho com outro id são removidos)
+      const doServidor = new Set();
+      if (r.registro && r.entidade) doServidor.add(r.entidade + ':' + r.registro.id);
+      for (const [ent, lista] of Object.entries(r.entidades || {})) for (const x of lista) doServidor.add(ent + ':' + x.id);
+      for (const l of o.locais || []) {
+        if (!l.antes && !doServidor.has(l.entidade + ':' + l.id) && ENTIDADES.includes(l.entidade)) await db.remover(l.entidade, l.id);
+      }
+      for (const [ent, lista] of Object.entries(r.entidades || {})) if (ENTIDADES.includes(ent)) await db.putVarios(ent, lista);
+      if (r.registro && r.entidade && ENTIDADES.includes(r.entidade)) await db.put(r.entidade, r.registro);
+      else if (r.registro && o.entidade && !r.entidade) await db.put(o.entidade, r.registro);
+      if (r.resultado === 'OK') avisar(r.aviso);
+      if (r.resultado === 'DUPLICADO' && o.locais?.length) await db.meta('desde', null);
     } else if (r.resultado === 'CONFLITO') {
       await db.put('fila', { ...o, status: 'CONFLITO', erro: r.erro?.mensagem, registro_servidor: r.registro || null });
-      if (r.registro && o.entidade) await db.put(o.entidade, r.registro); // restaura a versão do servidor
+      await desfazerLocais(o);
+      const entConf = r.entidade || o.entidade;
+      if (r.registro && entConf && ENTIDADES.includes(entConf)) await db.put(entConf, r.registro); // restaura a versão do servidor
     } else if (r.resultado === 'TEMPORARIO') {
       await sync.adiar(o, r.erro?.mensagem);
       sync.agendarNovaTentativa();
@@ -187,6 +283,7 @@ export const sync = {
 
   /** Desfaz a alteração otimista de uma operação que não foi aceita. */
   async reverterLocal(o) {
+    if (o.locais) { await desfazerLocais(o); await db.meta('desde', null); return; }
     if (!o.entidade) return;
     const reg = await db.get(o.entidade, o.payload.id);
     if (reg && reg._pendente && !o.versao_base) await db.remover(o.entidade, o.payload.id); // criação recusada
@@ -197,8 +294,11 @@ export const sync = {
   async baixar() {
     const desde = (await db.meta('desde')) || {};
     const r = await chamar('dados.carregar', { desde });
-    const pendentes = new Set((await db.todos('fila')).filter((o) => ['PENDENTE', 'ENVIANDO'].includes(o.status))
-      .map((o) => o.entidade + ':' + o.payload?.id));
+    const pendentes = new Set();
+    (await db.todos('fila')).filter((o) => ['PENDENTE', 'ENVIANDO'].includes(o.status)).forEach((o) => {
+      pendentes.add(o.entidade + ':' + o.payload?.id);
+      (o.locais || []).forEach((l) => pendentes.add(l.entidade + ':' + l.id));
+    });
     for (const ent of ENTIDADES) {
       const lista = r.entidades[ent];
       if (!lista) continue;
