@@ -395,3 +395,31 @@ button.indicador:hover { background: var(--azul-claro); }
   .form-2col { grid-template-columns: 1fr; }
   .item .qtd-linha { margin-left: auto; }
 }
+
+/* =================== Fase 4 — Locações de Máquinas =================== */
+.bloco-tipo { display: grid; gap: 14px; }
+.bloco-tipo[hidden] { display: none; }
+.filtros-linha { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 4px; }
+.docs-lista { display: grid; gap: 6px; }
+.doc-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.doc-item .btn-link { text-align: left; }
+.tabela-compacta td, .tabela-compacta th { padding: 6px 8px; font-size: 13px; }
+.linha-total td { font-weight: 700; background: var(--azul-claro); }
+.lt-l-parada::before, .lt-l-valor::before, .lt-l-transferencia_envio::before { background: #E09400; }
+.lt-l-retomada::before, .lt-l-cadastro::before, .lt-l-transferencia_recebimento::before, .lt-l-aberta_transferencia::before { background: var(--verde); }
+.lt-l-devolucao::before, .lt-l-estorno_devolucao::before, .lt-l-custo_cancelado::before, .lt-l-encerrada_transferencia::before { background: var(--vermelho); }
+@media (max-width: 560px) {
+  .filtros-linha { grid-template-columns: 1fr; }
+}
+.form-linha-acao { grid-template-columns: minmax(0, 1fr) auto; }
+.form-linha-acao .campo { min-width: 0; }
+@media (max-width: 480px) { .form-linha-acao { grid-template-columns: 1fr; } .form-linha-acao .campo-botao > label { display: none; } }
+@media (max-width: 600px) {
+  .tabela-memoria tr:first-child { display: none; }
+  .tabela-memoria tr, .tabela-memoria td { display: block; }
+  .tabela-memoria tr { padding: 6px 0; border-bottom: 1px solid var(--borda); }
+  .tabela-memoria td { border: 0; padding: 3px 10px; }
+  .tabela-memoria td[data-rotulo]::before { content: attr(data-rotulo) ': '; font-weight: 600; color: var(--texto-2); }
+  .tabela-memoria .linha-total { background: var(--azul-claro); }
+  .tabela-memoria .linha-total td { background: transparent; }
+}

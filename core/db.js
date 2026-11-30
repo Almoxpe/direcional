@@ -7,13 +7,15 @@
  *   meta      → sessão, dispositivo, datas da última sincronização
  */
 const NOME = 'direcional';
-const VERSAO = 3;
+const VERSAO = 4;
 export const ENTIDADES = ['OBRAS', 'USUARIOS', 'PERFIS', 'USUARIO_OBRA', 'MODULOS', 'PARAMETROS',
   // Fase 2 — Ferramentaria
   'FUNCIONARIOS', 'CATEGORIAS', 'LOCALIZACOES', 'FORNECEDORES', 'EQUIPAMENTOS', 'LACRES', 'EMPRESTIMOS',
   'PENDENCIAS', 'MANUTENCOES', 'SOLICITACOES',
   // Fase 3 — Reobra
-  'REOBRA_OBRAS', 'INSUMOS', 'SOBRAS', 'SOLICITACOES_REOBRA', 'ITENS_REOBRA', 'FERIADOS'];
+  'REOBRA_OBRAS', 'INSUMOS', 'SOBRAS', 'SOLICITACOES_REOBRA', 'ITENS_REOBRA', 'FERIADOS',
+  // Fase 4 — Locações de Máquinas
+  'LOC_OBRAS', 'CATEGORIAS_MAQUINA', 'MAQUINAS', 'VALORES_LOCACAO', 'PARADAS', 'CUSTOS_MAQUINA', 'TRANSF_MAQUINAS', 'ARQUIVOS_LOCACAO'];
 
 let conexao = null;
 

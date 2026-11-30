@@ -10,7 +10,8 @@ import { sync } from '../../core/sync.js';
 const ROTAS_MODULOS = {
   ADMIN: { caminho: '/admin/obras', perm: 'admin.acessar' },
   FERRAMENTARIA: { caminho: '/ferr', perm: 'ferr.consultar' },
-  REOBRA: { caminho: '/reobra', perm: 'reobra.consultar' }
+  REOBRA: { caminho: '/reobra', perm: 'reobra.consultar' },
+  LOC_MAQUINAS: { caminho: '/locacoes', perm: 'loc.consultar' }
 };
 
 export async function obrasDisponiveis() {

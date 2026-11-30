@@ -3,7 +3,7 @@
  * Ao publicar uma nova versão, altere VERSAO para forçar a atualização do cache.
  * As chamadas à API (POST) nunca passam pelo cache.
  */
-const VERSAO = 'direcional-v3.0.0';
+const VERSAO = 'direcional-v4.0.0';
 const APP = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'core/app.js', 'core/api.js', 'core/auth.js', 'core/config.js', 'core/db.js', 'core/sync.js', 'core/ui.js', 'core/versao.js',
@@ -12,7 +12,9 @@ const APP = [
   'modules/ferramentaria/devolver.js', 'modules/ferramentaria/consulta.js', 'modules/ferramentaria/gestao.js', 'modules/ferramentaria/cadastros.js',
   'modules/ferramentaria/relatorios.js',
   'modules/reobra/inicio.js', 'modules/reobra/comum.js', 'modules/reobra/local.js', 'modules/reobra/sobras.js', 'modules/reobra/catalogo.js',
-  'modules/reobra/solicitacoes.js', 'modules/reobra/relatorios.js', 'vendor/jsQR.js', 'vendor/xlsx.mini.min.js',
+  'modules/reobra/solicitacoes.js', 'modules/reobra/relatorios.js',
+  'modules/locacoes/inicio.js', 'modules/locacoes/comum.js', 'modules/locacoes/local.js', 'modules/locacoes/calculo.js',
+  'modules/locacoes/maquinas.js', 'modules/locacoes/relatorios.js', 'vendor/jsQR.js', 'vendor/xlsx.mini.min.js',
   'icons/simbolo-d.svg', 'icons/simbolo-d-branco.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'
 ];

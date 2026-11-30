@@ -193,7 +193,7 @@ export const sync = {
       try {
         // cada módulo indica a ação que recebe as suas fotos (padrão: Ferramentaria)
         await chamar(a.acao || 'arq.enviar', { id: a.id, obra_id: a.obra_id, tipo: a.tipo, mime: a.mime, base64: a.base64,
-          funcionario_id: a.funcionario_id || '', equipamento_id: a.equipamento_id || '', sobra_id: a.sobra_id || '',
+          funcionario_id: a.funcionario_id || '', equipamento_id: a.equipamento_id || '', sobra_id: a.sobra_id || '', maquina_id: a.maquina_id || '', nome: a.nome || '',
           latitude: a.latitude ?? '', longitude: a.longitude ?? '', capturado_em: a.capturado_em || a.criado_local_em });
         await db.put('arquivos', { ...a, status: 'ENVIADO', enviado_em: new Date().toISOString(), erro: null });
       } catch (e) {
