@@ -423,3 +423,8 @@ button.indicador:hover { background: var(--azul-claro); }
   .tabela-memoria .linha-total { background: var(--azul-claro); }
   .tabela-memoria .linha-total td { background: transparent; }
 }
+
+/* ---------------- Fase 5: Contêineres ---------------- */
+.aviso-erro { background: var(--vermelho-claro); color: var(--vermelho); }
+.subtitulo-menor { font-size: 1rem; margin: 14px 0 6px; color: var(--texto-2); }
+.tabela-memoria td .btn-link + .btn-link { margin-left: 8px; }

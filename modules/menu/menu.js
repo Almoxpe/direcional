@@ -11,7 +11,8 @@ const ROTAS_MODULOS = {
   ADMIN: { caminho: '/admin/obras', perm: 'admin.acessar' },
   FERRAMENTARIA: { caminho: '/ferr', perm: 'ferr.consultar' },
   REOBRA: { caminho: '/reobra', perm: 'reobra.consultar' },
-  LOC_MAQUINAS: { caminho: '/locacoes', perm: 'loc.consultar' }
+  LOC_MAQUINAS: { caminho: '/locacoes', perm: 'loc.consultar' },
+  LOC_CONTEINERES: { caminho: '/conteineres', perm: 'cont.consultar' }
 };
 
 export async function obrasDisponiveis() {
