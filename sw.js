@@ -3,7 +3,7 @@
  * Ao publicar uma nova versão, altere VERSAO para forçar a atualização do cache.
  * As chamadas à API (POST) nunca passam pelo cache.
  */
-const VERSAO = 'direcional-v6.0.0';
+const VERSAO = 'direcional-v6.0.1';
 const APP = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'core/app.js', 'core/api.js', 'core/auth.js', 'core/config.js', 'core/db.js', 'core/sync.js', 'core/ui.js', 'core/versao.js',
@@ -20,7 +20,9 @@ const APP = [
   'modules/cacambas/inicio.js', 'modules/cacambas/comum.js', 'modules/cacambas/local.js', 'modules/cacambas/calculo.js',
   'modules/cacambas/cacambas.js', 'modules/cacambas/medicoes.js', 'modules/cacambas/relatorios.js', 'vendor/jsQR.js', 'vendor/xlsx.mini.min.js',
   'icons/simbolo-d.svg', 'icons/simbolo-d-branco.svg', 'icons/icon-192.png', 'icons/icon-512.png',
-  'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'
+  'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
+  'icons/modulos/ferramentaria.png', 'icons/modulos/reobra.png', 'icons/modulos/loc_maquinas.png', 'icons/modulos/loc_conteineres.png',
+  'icons/modulos/cacambas.png', 'icons/modulos/feedbacks.png', 'icons/modulos/painel.png', 'icons/modulos/admin.png'
 ];
 
 self.addEventListener('install', (e) => {

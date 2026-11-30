@@ -1,10 +1,22 @@
 /**
  * Seleção de obra e menu principal.
  */
-import { h, trocar, icone, vazio, relativo, selo, toast } from '../../core/ui.js';
+import { h, trocar, icone, vazio, relativo, toast } from '../../core/ui.js';
 import { auth } from '../../core/auth.js';
 import { db } from '../../core/db.js';
 import { sync } from '../../core/sync.js';
+
+/** Ilustração e subtítulo de cada card do menu (icons/modulos/<codigo>.png). */
+const VISUAL_MODULOS = {
+  FERRAMENTARIA: 'Máquinas e equipamentos',
+  REOBRA: '',
+  LOC_MAQUINAS: 'Martelete · Esmerilhadeira · Furadeira',
+  LOC_CONTEINERES: '',
+  CACAMBAS: 'Coleta de resíduos',
+  FEEDBACKS: '',
+  PAINEL: '',
+  ADMIN: ''
+};
 
 /** Módulo → tela e permissão para abrir. Módulos novos acrescentam a sua linha aqui. */
 const ROTAS_MODULOS = {
@@ -78,7 +90,7 @@ export async function telaMenu(raiz, { navegar }) {
     const rota = ROTAS_MODULOS[m.codigo];
     const disponivel = m.disponivel && (!rota || !rota.perm || auth.tem(rota.perm));
     return h('button', {
-      class: 'card-modulo' + (disponivel ? '' : ' card-breve'),
+      class: 'card-modulo card-menu' + (disponivel ? '' : ' card-breve'),
       disabled: !disponivel,
       'aria-label': m.nome + (disponivel ? '' : ' (em breve)'),
       'data-teste': 'modulo-' + m.codigo.toLowerCase(),
@@ -88,16 +100,19 @@ export async function telaMenu(raiz, { navegar }) {
         toast('Este módulo chegou numa versão nova do aplicativo. Feche e abra o app (ou recarregue a página) para atualizar.', 'info', 8000);
       }
     },
-    icone(m.icone, 'ico ico-modulo'),
+    m.codigo in VISUAL_MODULOS
+      ? h('img', { class: 'ilustracao-modulo', src: `icons/modulos/${m.codigo.toLowerCase()}.png`, alt: '', loading: 'lazy', width: 256, height: 256 })
+      : icone(m.icone, 'ico ico-modulo'),
     h('strong', {}, m.nome),
-    disponivel ? null : selo(`Em breve · Fase ${m.fase}`, 'neutro'));
+    VISUAL_MODULOS[m.codigo] ? h('span', { class: 'sub-modulo' }, VISUAL_MODULOS[m.codigo]) : null,
+    disponivel ? null : h('span', { class: 'selo-breve' }, `Em breve · Fase ${m.fase}`));
   });
 
   trocar(raiz, h('section', { class: 'conteudo' },
     h('h1', { class: 'titulo-tela' }, `Olá, ${(auth.usuario?.nome || '').split(' ')[0] || 'bem-vindo'}`),
     indicadores,
-    h('h2', { class: 'subtitulo' }, 'Módulos'),
-    modulos.length ? h('div', { class: 'grade-modulos' }, cards) : vazio('Carregando módulos… conecte-se à internet na primeira vez.', 'modulos')));
+    h('h2', { class: 'subtitulo titulo-modulos' }, 'Módulos'),
+    modulos.length ? h('div', { class: 'grade-modulos grade-menu' }, cards) : vazio('Carregando módulos… conecte-se à internet na primeira vez.', 'modulos')));
 
   // redesenha quando uma sincronização termina e mudou algo visível (ex.: primeira carga de dados)
   const assinatura = (mods, cont, ult) => JSON.stringify([mods.map((m) => [m.id, m.ativo, m.disponivel]), cont.aguardando, cont.CONFLITO + cont.ERRO, ult]);
