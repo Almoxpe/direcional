@@ -428,3 +428,20 @@ button.indicador:hover { background: var(--azul-claro); }
 .aviso-erro { background: var(--vermelho-claro); color: var(--vermelho); }
 .subtitulo-menor { font-size: 1rem; margin: 14px 0 6px; color: var(--texto-2); }
 .tabela-memoria td .btn-link + .btn-link { margin-left: 8px; }
+
+/* ---------------- Fase 6: Caçambas ---------------- */
+.bloco-alerta { background: var(--amarelo-claro); border: 1px solid #F1D49A; border-radius: var(--raio); padding: 10px 14px; margin: 10px 0 14px; }
+.bloco-alerta .subtitulo { margin-top: 0; color: var(--amarelo); display: flex; align-items: center; gap: 6px; }
+.linha-cancelada td { color: var(--texto-2); text-decoration: line-through; }
+.linha-cancelada td.celula-acoes { text-decoration: none; }
+.celula-acoes { white-space: nowrap; }
+.celula-acoes > * + * { margin-left: 6px; }
+.celula-acoes .selo { display: inline-block; margin: 2px 4px 2px 0; }
+@media (max-width: 600px) {
+  .tabela-cartoes tr:first-child { display: none; }
+  .tabela-cartoes tr, .tabela-cartoes td { display: block; }
+  .tabela-cartoes tr { padding: 6px 0; border-bottom: 1px solid var(--borda); }
+  .tabela-cartoes td { border: 0; padding: 3px 10px; }
+  .tabela-cartoes td[data-rotulo]::before { content: attr(data-rotulo) ': '; font-weight: 600; color: var(--texto-2); }
+  .celula-acoes { white-space: normal; }
+}

@@ -12,7 +12,8 @@ const ROTAS_MODULOS = {
   FERRAMENTARIA: { caminho: '/ferr', perm: 'ferr.consultar' },
   REOBRA: { caminho: '/reobra', perm: 'reobra.consultar' },
   LOC_MAQUINAS: { caminho: '/locacoes', perm: 'loc.consultar' },
-  LOC_CONTEINERES: { caminho: '/conteineres', perm: 'cont.consultar' }
+  LOC_CONTEINERES: { caminho: '/conteineres', perm: 'cont.consultar' },
+  CACAMBAS: { caminho: '/cacambas', perm: 'cac.consultar' }
 };
 
 export async function obrasDisponiveis() {

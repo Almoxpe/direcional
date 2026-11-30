@@ -1,7 +1,7 @@
 /**
  * app.js — inicialização, rotas e cabeçalho padrão.
  *
- * Rotas (hash): #/login  #/pin  #/obras  #/menu  #/sync  #/admin/<aba>  #/ferr/<tela>  #/reobra/<tela>  #/locacoes/<tela>  #/conteineres/<tela>
+ * Rotas (hash): #/login  #/pin  #/obras  #/menu  #/sync  #/admin/<aba>  #/ferr/<tela>  #/reobra/<tela>  #/locacoes/<tela>  #/conteineres/<tela>  #/cacambas/<tela>
  * Para acrescentar um módulo: importe a tela e registre em ROTAS.
  */
 import { h, trocar, icone, toast } from './ui.js';
@@ -17,6 +17,7 @@ import { telaFerramentaria } from '../modules/ferramentaria/inicio.js';
 import { telaReobra } from '../modules/reobra/inicio.js';
 import { telaLocacoes } from '../modules/locacoes/inicio.js';
 import { telaConteineres } from '../modules/conteineres/inicio.js';
+import { telaCacambas } from '../modules/cacambas/inicio.js';
 
 const ROTAS = {
   login: { tela: telaLogin, publica: true, semCabecalho: true },
@@ -28,7 +29,8 @@ const ROTAS = {
   ferr: { tela: telaFerramentaria, titulo: 'Ferramentaria' },
   reobra: { tela: telaReobra, titulo: 'Reobra' },
   locacoes: { tela: telaLocacoes, titulo: 'Locações' },
-  conteineres: { tela: telaConteineres, titulo: 'Contêineres' }
+  conteineres: { tela: telaConteineres, titulo: 'Contêineres' },
+  cacambas: { tela: telaCacambas, titulo: 'Caçambas' }
 };
 
 const raiz = document.getElementById('app');
