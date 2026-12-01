@@ -3,7 +3,7 @@
  * Ao publicar uma nova versão, altere VERSAO para forçar a atualização do cache.
  * As chamadas à API (POST) nunca passam pelo cache.
  */
-const VERSAO = 'direcional-v6.0.1';
+const VERSAO = 'direcional-v7.0.0';
 const APP = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'core/app.js', 'core/api.js', 'core/auth.js', 'core/config.js', 'core/db.js', 'core/sync.js', 'core/ui.js', 'core/versao.js',
@@ -18,7 +18,9 @@ const APP = [
   'modules/conteineres/inicio.js', 'modules/conteineres/comum.js', 'modules/conteineres/local.js', 'modules/conteineres/calculo.js',
   'modules/conteineres/conteineres.js', 'modules/conteineres/contratos.js', 'modules/conteineres/relatorios.js',
   'modules/cacambas/inicio.js', 'modules/cacambas/comum.js', 'modules/cacambas/local.js', 'modules/cacambas/calculo.js',
-  'modules/cacambas/cacambas.js', 'modules/cacambas/medicoes.js', 'modules/cacambas/relatorios.js', 'vendor/jsQR.js', 'vendor/xlsx.mini.min.js',
+  'modules/cacambas/cacambas.js', 'modules/cacambas/medicoes.js', 'modules/cacambas/relatorios.js',
+  'modules/feedbacks/inicio.js', 'modules/feedbacks/comum.js', 'modules/feedbacks/local.js', 'modules/feedbacks/calculo.js',
+  'modules/feedbacks/avaliar.js', 'modules/feedbacks/equipe.js', 'modules/feedbacks/acoes.js', 'modules/feedbacks/relatorios.js', 'vendor/jsQR.js', 'vendor/xlsx.mini.min.js',
   'icons/simbolo-d.svg', 'icons/simbolo-d-branco.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
   'icons/modulos/ferramentaria.png', 'icons/modulos/reobra.png', 'icons/modulos/loc_maquinas.png', 'icons/modulos/loc_conteineres.png',

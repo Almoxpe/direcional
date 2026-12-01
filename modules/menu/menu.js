@@ -13,7 +13,7 @@ const VISUAL_MODULOS = {
   LOC_MAQUINAS: 'Martelete · Esmerilhadeira · Furadeira',
   LOC_CONTEINERES: '',
   CACAMBAS: 'Coleta de resíduos',
-  FEEDBACKS: '',
+  FEEDBACKS: 'Equipe do almoxarifado',
   PAINEL: '',
   ADMIN: ''
 };
@@ -25,7 +25,8 @@ const ROTAS_MODULOS = {
   REOBRA: { caminho: '/reobra', perm: 'reobra.consultar' },
   LOC_MAQUINAS: { caminho: '/locacoes', perm: 'loc.consultar' },
   LOC_CONTEINERES: { caminho: '/conteineres', perm: 'cont.consultar' },
-  CACAMBAS: { caminho: '/cacambas', perm: 'cac.consultar' }
+  CACAMBAS: { caminho: '/cacambas', perm: 'cac.consultar' },
+  FEEDBACKS: { caminho: '/feedbacks', perm: 'fb.consultar' }
 };
 
 export async function obrasDisponiveis() {
