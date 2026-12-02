@@ -62,15 +62,17 @@ img { display: block; }
 
 /* ---------- Cabeçalho padrão ---------- */
 .cabecalho {
-  position: sticky; top: 0; z-index: 20; background: var(--azul); color: #fff;
+  position: sticky; top: 0; z-index: 20; background: #fff; color: var(--azul);
   display: flex; align-items: center; gap: 8px; padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top));
-  box-shadow: 0 2px 6px rgba(0, 0, 0, .15);
+  border-bottom: 3px solid var(--azul); box-shadow: 0 2px 6px rgba(0, 31, 84, .10);
 }
-.cabecalho a { color: #fff; text-decoration: none; }
+.cabecalho a { color: var(--azul); text-decoration: none; }
+.cab-simbolo { width: 34px; height: 34px; object-fit: contain; }
+.cab-nome { height: 22px; width: auto; }
 .cab-voltar { margin-left: -6px; }
 .cab-marca { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .04em; min-height: var(--toque); }
 .cab-obra {
-  display: inline-flex; align-items: center; gap: 6px; background: rgba(255, 255, 255, .14); border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 6px; background: #EAF0FA; border-radius: 999px;
   padding: 6px 12px; font-weight: 600; min-height: 40px; margin-left: auto;
 }
 .cab-espaco { margin-left: auto; }
@@ -78,6 +80,7 @@ img { display: block; }
   display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 6px 10px; font-size: 13px; font-weight: 700;
   min-height: 40px; position: relative;
 }
+.cabecalho .cab-status { color: #fff; }
 .cab-status.on { background: rgba(18, 128, 92, .9); }
 .cab-status.off { background: var(--vermelho); }
 .cab-pendentes { background: #fff; color: var(--vermelho); border-radius: 999px; min-width: 22px; height: 22px; display: inline-grid; place-items: center; font-size: 12px; padding: 0 6px; }
@@ -116,9 +119,28 @@ img { display: block; }
   background: linear-gradient(160deg, var(--azul) 0 42%, var(--fundo) 42%);
 }
 .login-cartao { width: 100%; max-width: 420px; background: var(--superficie); border-radius: 18px; box-shadow: 0 12px 32px rgba(0, 31, 84, .18); padding: 28px 24px; }
-.login-logo { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; }
-.login-logo strong { display: block; font-size: 22px; letter-spacing: .06em; color: var(--azul); }
-.login-logo span { color: var(--texto-2); font-size: 14px; }
+.login-logo { display: grid; justify-items: center; gap: 8px; margin-bottom: 24px; text-align: center; }
+.login-nome { width: min(100%, 300px); height: auto; }
+.login-logo span { color: var(--texto-2); font-size: 14px; letter-spacing: .02em; }
+
+/* Abertura animada ao entrar: DIRECIONAL + G.I.O → Gestão Integrada de Obras */
+.abertura { position: fixed; inset: 0; z-index: 200; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px;
+  background: #fff; opacity: 0; transition: opacity .25s ease; }
+.abertura.ativa { opacity: 1; }
+.abertura.saindo { opacity: 0; }
+.abertura-nome { width: min(82vw, 520px); height: auto; clip-path: inset(0 100% 0 0); transform: translateX(-12px);
+  transition: clip-path .6s cubic-bezier(.2, .7, .2, 1), transform .6s cubic-bezier(.2, .7, .2, 1); }
+.abertura.ativa .abertura-nome { clip-path: inset(0 0 0 0); transform: none; }
+.gio { margin: 0; font-size: clamp(18px, 4.6vw, 30px); font-weight: 700; color: var(--azul); letter-spacing: .08em; white-space: nowrap;
+  opacity: 0; transform: translateY(8px); transition: opacity .3s ease, transform .3s ease, letter-spacing .6s ease; }
+.abertura.com-sigla .gio { opacity: 1; transform: none; }
+.gio.expandida { letter-spacing: .01em; }
+.gio-x, .gio-pt { display: inline-block; overflow: hidden; vertical-align: bottom; white-space: pre; transition: max-width .6s ease, opacity .45s ease; }
+.gio-x { max-width: 0; opacity: 0; font-weight: 500; color: var(--texto-2); }
+.gio.expandida .gio-x { max-width: 9em; opacity: 1; }
+.gio-pt { max-width: 1em; opacity: 1; }
+.gio.expandida .gio-pt { max-width: 0; opacity: 0; }
+.abertura-status { margin: 4px 0 0; min-height: 1.4em; color: var(--texto-2); font-size: 14px; }
 .login-titulo { display: flex; align-items: center; gap: 8px; font-size: 20px; margin: 0 0 8px; }
 .login-form { display: grid; gap: 14px; }
 .login-rodape { color: var(--texto-2); font-size: 14px; text-align: center; margin: 18px 0 0; }
@@ -270,6 +292,7 @@ button.indicador:hover { background: var(--azul-claro); }
 }
 @media (max-width: 480px) {
   .cab-status > span:not(.ico):not(.girando) { display: none; }
+  .cab-nome { display: none; }
   .indicador strong { font-size: 24px; }
   .modal-acoes .btn { flex: 1 1 auto; }
   .modal-fundo { place-items: end center; padding: 0; }
@@ -590,6 +613,8 @@ body.modo-tv .cabecalho { display: none; }
 .tv { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; padding: 16px 24px; gap: 12px; color: #fff; }
 .tv-cab { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 16px; border-bottom: 4px solid var(--vermelho); padding-bottom: 10px; }
 .tv-cab strong { display: block; font-size: clamp(18px, 2.2vw, 30px); }
+.tv-simbolo { display: grid; place-items: center; width: 48px; height: 48px; background: #fff; border-radius: 10px; }
+.tv-simbolo img { width: 36px; height: 36px; object-fit: contain; }
 .tv-titulo { font-size: clamp(14px, 1.5vw, 22px); color: #C9D6F2; }
 .tv-hora { font-size: clamp(18px, 2vw, 28px); font-weight: 700; }
 .tv-sair { background: rgba(255, 255, 255, .12); color: #fff; border-color: transparent; }

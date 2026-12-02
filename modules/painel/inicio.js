@@ -320,7 +320,7 @@ async function telaTv(raiz, { obra, navegar }) {
   };
   trocar(raiz, h('section', { class: 'tv' },
     h('header', { class: 'tv-cab' },
-      h('img', { src: 'icons/simbolo-d-branco.svg', alt: '', width: 40, height: 40 }),
+      h('span', { class: 'tv-simbolo' }, h('img', { src: 'icons/simbolo-d.png', alt: '', width: 36, height: 36 })),
       h('div', {}, h('strong', {}, 'DIRECIONAL · Painel Gerencial'), titulo),
       hora,
       h('button', { class: 'btn tv-sair', onclick: sair, 'data-teste': 'tv-sair' }, icone('fechar'), 'Sair do modo TV')),

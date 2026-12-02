@@ -7,15 +7,60 @@ import { VERSAO_APP } from '../../core/versao.js';
 import { db } from '../../core/db.js';
 import { CONFIG } from '../../core/config.js';
 import { sync } from '../../core/sync.js';
+import { chamar } from '../../core/api.js';
 
+/**
+ * Depois do login: com cópia local deste usuário, entra na hora e atualiza em segundo plano;
+ * no primeiro acesso (ou outro usuário no aparelho), espera os dados.
+ */
 async function carregarDados() {
-  try { await sync.sincronizar(); } catch (e) { /* offline: segue com a cópia local */ }
+  const temCopia = !!(await db.meta('desde'));
+  const p = sync.sincronizar().catch(() => { /* offline: segue com a cópia local */ });
+  if (!temCopia) await p;
+}
+
+/** Acorda o servidor (Apps Script) enquanto a pessoa digita: o login responde mais rápido. */
+let aquecido = false;
+function aquecerServidor() {
+  if (aquecido || !navigator.onLine) return;
+  aquecido = true;
+  chamar('sistema.ping', {}, { token: null }).catch(() => { aquecido = false; });
 }
 
 function logo() {
   return h('div', { class: 'login-logo' },
-    h('img', { src: 'icons/simbolo-d.svg', alt: '', width: 72, height: 72 }),
-    h('div', {}, h('strong', {}, 'DIRECIONAL'), h('span', {}, 'Gestão Integrada de Obras')));
+    h('img', { class: 'login-nome', src: 'icons/direcional-nome.png', alt: 'DIRECIONAL', width: 466, height: 60 }),
+    h('span', {}, 'Gestão Integrada de Obras'));
+}
+
+/** Pausa que respeita quem pediu menos movimento na tela. */
+const reduzido = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const esperar = (ms) => new Promise((r) => setTimeout(r, reduzido() ? 0 : ms));
+
+/**
+ * Abertura animada ao entrar: o nome DIRECIONAL aparece e, embaixo, a sigla G.I.O
+ * se expande em "Gestão Integrada de Obras". Roda junto com o login (não o atrasa).
+ */
+function abertura() {
+  const parte = (txt) => h('span', { class: 'gio-x' }, txt);
+  const ponto = () => h('span', { class: 'gio-pt' }, '.');
+  const gio = h('p', { class: 'gio', 'aria-label': 'Gestão Integrada de Obras' },
+    'G', parte('estão'), ponto(), parte(' '), 'I', parte('ntegrada'), ponto(), parte(' de '), 'O', parte('bras'));
+  const status = h('p', { class: 'abertura-status', role: 'status' });
+  const el = h('div', { class: 'abertura', 'data-teste': 'abertura' },
+    h('img', { class: 'abertura-nome', src: 'icons/direcional-nome.png', alt: 'DIRECIONAL', width: 652, height: 84 }),
+    gio, status);
+  document.body.append(el);
+  const inicio = Date.now();
+  requestAnimationFrame(() => el.classList.add('ativa'));
+  setTimeout(() => el.classList.add('com-sigla'), reduzido() ? 0 : 450);
+  setTimeout(() => gio.classList.add('expandida'), reduzido() ? 0 : 950);
+  return {
+    status: (t) => { status.textContent = t; },
+    /** Garante que a sigla terminou de se expandir e fica um instante na tela (~1,9 s desde o toque em Entrar). */
+    concluir: async () => { await esperar(Math.max(0, 1900 - (Date.now() - inicio))); },
+    fechar: async () => { el.classList.add('saindo'); await esperar(250); el.remove(); }
+  };
 }
 
 function inputPin(nome, rotulo, autocomplete = 'current-password') {
@@ -50,12 +95,20 @@ export async function telaLogin(raiz, { navegar }) {
     if (!navigator.onLine) return mostrarErro('Sem internet. O primeiro acesso precisa de conexão; depois o app funciona offline por até 12 horas.');
     if (!/^\d{6}$/.test(dados.pin)) return mostrarErro('O PIN tem 6 números.');
     botao.disabled = true; botao.textContent = 'Entrando…';
+    const anim = abertura();
     try {
       const s = await auth.entrar(dados.email, dados.pin);
       await db.meta('ultimo_email', dados.email);
-      if (!s.pin_trocar) { botao.textContent = 'Carregando dados…'; await carregarDados(); }
+      if (!s.pin_trocar) {
+        const dadosProntos = carregarDados();
+        const lento = setTimeout(() => anim.status('Preparando seus dados…'), 1800);
+        await Promise.all([dadosProntos, anim.concluir()]);
+        clearTimeout(lento);
+      } else await anim.concluir();
       navegar(s.pin_trocar ? '/pin' : '/inicio');
+      anim.fechar();
     } catch (err) {
+      await anim.fechar();
       botao.disabled = false; botao.textContent = 'Entrar';
       form.pin.value = '';
       mostrarErro(err.message);
@@ -73,6 +126,7 @@ export async function telaLogin(raiz, { navegar }) {
       h('p', { class: 'login-rodape' }, 'Esqueceu o PIN? Peça um PIN provisório à Administração.'),
       h('p', { class: 'login-versao' }, 'Versão ' + VERSAO_APP))));
   (ultimoEmail ? form.pin : form.email).focus();
+  aquecerServidor();
 }
 
 export async function telaTrocarPin(raiz, { navegar }) {
