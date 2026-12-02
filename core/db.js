@@ -7,7 +7,7 @@
  *   meta      → sessão, dispositivo, datas da última sincronização
  */
 const NOME = 'direcional';
-const VERSAO = 7;
+const VERSAO = 8;
 export const ENTIDADES = ['OBRAS', 'USUARIOS', 'PERFIS', 'USUARIO_OBRA', 'MODULOS', 'PARAMETROS',
   // Fase 2 — Ferramentaria
   'FUNCIONARIOS', 'CATEGORIAS', 'LOCALIZACOES', 'FORNECEDORES', 'EQUIPAMENTOS', 'LACRES', 'EMPRESTIMOS',
@@ -21,7 +21,9 @@ export const ENTIDADES = ['OBRAS', 'USUARIOS', 'PERFIS', 'USUARIO_OBRA', 'MODULO
   // Fase 6 — Caçambas
   'CAC_OBRAS', 'TIPOS_CACAMBA', 'CONFIG_FORN_CACAMBA', 'PRECOS_CACAMBA', 'CACAMBAS', 'RETIRADAS_CACAMBA', 'MEDICOES_CACAMBA', 'ARQUIVOS_CACAMBA',
   // Fase 7 — Feedbacks por Equipe
-  'FB_OBRAS', 'CRITERIOS_FB', 'EQUIPES_FB', 'MEMBROS_FB', 'AVALIACOES_FB', 'INDIVIDUAIS_FB', 'ACOES_FB', 'ARQUIVOS_FB', 'FB_FUNCIONARIOS'];
+  'FB_OBRAS', 'CRITERIOS_FB', 'EQUIPES_FB', 'MEMBROS_FB', 'AVALIACOES_FB', 'INDIVIDUAIS_FB', 'ACOES_FB', 'ARQUIVOS_FB', 'FB_FUNCIONARIOS',
+  // Fase 8 — Painel Gerencial Integrado
+  'PAINEL_OBRAS', 'PAINEL_METAS', 'PAINEL_MENSAL'];
 
 let conexao = null;
 

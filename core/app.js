@@ -1,7 +1,7 @@
 /**
  * app.js — inicialização, rotas e cabeçalho padrão.
  *
- * Rotas (hash): #/login  #/pin  #/obras  #/menu  #/sync  #/admin/<aba>  #/ferr/<tela>  #/reobra/<tela>  #/locacoes/<tela>  #/conteineres/<tela>  #/cacambas/<tela>  #/feedbacks/<tela>
+ * Rotas (hash): #/login  #/pin  #/obras  #/menu  #/sync  #/admin/<aba>  #/ferr/<tela>  #/reobra/<tela>  #/locacoes/<tela>  #/conteineres/<tela>  #/cacambas/<tela>  #/feedbacks/<tela>  #/painel[/tv|/tetos]
  * Para acrescentar um módulo: importe a tela e registre em ROTAS.
  */
 import { h, trocar, icone, toast } from './ui.js';
@@ -19,6 +19,7 @@ import { telaLocacoes } from '../modules/locacoes/inicio.js';
 import { telaConteineres } from '../modules/conteineres/inicio.js';
 import { telaCacambas } from '../modules/cacambas/inicio.js';
 import { telaFeedbacks } from '../modules/feedbacks/inicio.js';
+import { telaPainel } from '../modules/painel/inicio.js';
 
 const ROTAS = {
   login: { tela: telaLogin, publica: true, semCabecalho: true },
@@ -32,7 +33,8 @@ const ROTAS = {
   locacoes: { tela: telaLocacoes, titulo: 'Locações' },
   conteineres: { tela: telaConteineres, titulo: 'Contêineres' },
   cacambas: { tela: telaCacambas, titulo: 'Caçambas' },
-  feedbacks: { tela: telaFeedbacks, titulo: 'Feedbacks' }
+  feedbacks: { tela: telaFeedbacks, titulo: 'Feedbacks' },
+  painel: { tela: telaPainel, titulo: 'Painel' }
 };
 
 const raiz = document.getElementById('app');

@@ -14,7 +14,7 @@ const VISUAL_MODULOS = {
   LOC_CONTEINERES: '',
   CACAMBAS: 'Coleta de resíduos',
   FEEDBACKS: 'Equipe do almoxarifado',
-  PAINEL: '',
+  PAINEL: 'Visão geral das obras',
   ADMIN: ''
 };
 
@@ -26,8 +26,21 @@ const ROTAS_MODULOS = {
   LOC_MAQUINAS: { caminho: '/locacoes', perm: 'loc.consultar' },
   LOC_CONTEINERES: { caminho: '/conteineres', perm: 'cont.consultar' },
   CACAMBAS: { caminho: '/cacambas', perm: 'cac.consultar' },
-  FEEDBACKS: { caminho: '/feedbacks', perm: 'fb.consultar' }
+  FEEDBACKS: { caminho: '/feedbacks', perm: 'fb.consultar' },
+  PAINEL: { caminho: '/painel', perm: 'painel.ver' }
 };
+
+/** O Painel abre sozinho uma vez ao abrir o app e depois de escolher a obra (parâmetro PAINEL_ABRIR_PERFIS). */
+let painelJaAbriu = false;
+auth.ouvir((s) => { if (!s) painelJaAbriu = false; }); // saiu: no próximo login abre de novo
+export async function deveAbrirPainel() {
+  if (painelJaAbriu || !auth.tem('painel.ver')) return false;
+  const m = (await db.todos('MODULOS')).find((x) => x.codigo === 'PAINEL');
+  if (!m || !m.ativo || !m.disponivel) return false;
+  const p = (await db.todos('PARAMETROS')).find((x) => x.chave === 'PAINEL_ABRIR_PERFIS' && x.escopo === 'GLOBAL');
+  const lista = String(p ? p.valor : 'ADMIN, GESTOR_REGIONAL, GESTOR_OBRA, ENGENHEIRO, SUPERVISOR, ALMOXARIFE').toUpperCase().split(/[,;\s]+/).filter(Boolean);
+  return lista.includes(String(auth.sessao?.perfil?.codigo || '').toUpperCase());
+}
 
 export async function obrasDisponiveis() {
   const permitidas = auth.sessao?.obras || [];
@@ -48,7 +61,7 @@ export async function telaObras(raiz, { navegar }) {
     if (sync.emAndamento || !raiz.isConnected) return;
     if ((await obrasDisponiveis()).length !== obras.length) navegar('/obras');
   });
-  const escolher = async (id) => { await db.meta('obra_ativa', id); navegar('/menu'); };
+  const escolher = async (id) => { await db.meta('obra_ativa', id); painelJaAbriu = false; navegar('/menu'); };
   const cards = obras.map((o) => h('button', { class: 'card-obra', onclick: () => escolher(o.id) },
     icone('obra', 'ico ico-grande'),
     h('strong', {}, o.codigo),
@@ -72,6 +85,8 @@ export async function telaMenu(raiz, { navegar }) {
     if (obras.length === 1 && !auth.sessao?.regional) { await db.meta('obra_ativa', obras[0].id); return navegar('/menu'); }
     return navegar('/obras');
   }
+  if (await deveAbrirPainel()) { painelJaAbriu = true; return navegar('/painel'); }
+  painelJaAbriu = true;
   const modulos = (await db.todos('MODULOS')).filter((m) => m.ativo).sort((a, b) => a.ordem - b.ordem);
   const c = await sync.contadores();
   const ultima = await db.meta('ultima_sync');
