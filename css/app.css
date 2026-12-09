@@ -639,3 +639,22 @@ body.modo-tv .cabecalho { display: none; }
   .grafico .graf-eixo { font-size: 18px; }
   .grafico .graf-ano { font-size: 16px; }
 }
+
+/* ===== REOBRA · Estoque parado (8.2.0) ===== */
+.ep-item { border-left: 4px solid var(--borda); }
+.ep-item.ep-utilizar { border-left-color: var(--azul); background: var(--azul-claro); }
+.ep-item.ep-sobra { border-left-color: var(--verde); }
+.ep-item.ep-vencido { border-left-color: var(--vermelho); }
+.ep-acoes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ep-interesse { display: inline-flex; gap: 4px; align-items: center; color: var(--azul); font-weight: 600; }
+.ep-interesse .ico { width: 14px; height: 14px; }
+.faixa-1 { background: #EEF1F5; color: var(--texto-2); }
+.faixa-2 { background: var(--amarelo-claro); color: var(--amarelo); }
+.faixa-3 { background: #FDE7D2; color: #A34A00; }
+.faixa-4 { background: var(--vermelho-claro); color: var(--vermelho); }
+.ep-opcoes { border: 0; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
+.ep-opcao { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--borda); border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+.ep-opcao:has(input:checked) { border-color: var(--azul); background: var(--azul-claro); }
+.ep-opcao span { display: grid; }
+.ep-opcao small { color: var(--texto-2); }
+.ep-opcao input { margin-top: 2px; width: 20px; height: 20px; min-height: 0; flex: 0 0 20px; padding: 0; }

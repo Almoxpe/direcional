@@ -6,12 +6,13 @@ import { db } from '../../core/db.js';
 import { chamar } from '../../core/api.js';
 import { sync } from '../../core/sync.js';
 import { obraAtiva } from '../menu/menu.js';
-import { dadosReobra, pode, moeda, carrinho } from './comum.js';
+import { dadosReobra, pode, moeda, carrinho, prazoVencido } from './comum.js';
 import './local.js';
 import { telaSobras, telaSobra } from './sobras.js';
 import { telaCatalogo, telaCarrinho } from './catalogo.js';
 import { telaSolicitacoes, telaSolicitacao } from './solicitacoes.js';
 import { telaRelatoriosReobra } from './relatorios.js';
+import { telaEstoque } from './estoque.js';
 
 const SUBTELAS = {
   sobras: { tela: telaSobras, obra: true },
@@ -20,7 +21,8 @@ const SUBTELAS = {
   carrinho: { tela: telaCarrinho, obra: true },
   solicitacoes: { tela: telaSolicitacoes },
   solicitacao: { tela: telaSolicitacao },
-  relatorios: { tela: telaRelatoriosReobra, perm: 'reobra.relatorios' }
+  relatorios: { tela: telaRelatoriosReobra, perm: 'reobra.relatorios' },
+  estoque: { tela: telaEstoque }
 };
 
 export async function telaReobra(raiz, ctx) {
@@ -57,18 +59,25 @@ async function inicio(raiz, { obra, navegar }) {
       d.paraTransferir.filter((s) => d.pode('reobra.transferir', s.obra_origem_id)).length +
       d.paraReceber.filter((s) => d.pode('reobra.receber', s.obra_id)).length;
     const ativas = d.minhasSobras.filter((s) => s.ativo && Number(s.qtd_disponivel) > 0);
+    const epObra = regional ? d.estoque : d.estoque.filter((r) => r.obra_id === obra.id);
+    const epPend = epObra.filter((r) => (r.avaliacao || 'PENDENTE') === 'PENDENTE');
+    const epVenc = epPend.filter(prazoVencido);
+    const epValor = epObra.reduce((t, r) => t + Number(r.valor_bi || 0), 0);
     trocar(raiz, h('section', { class: 'conteudo' },
       h('div', { class: 'ferr-cab' }, h('a', { href: '#/menu', class: 'btn-link' }, icone('voltar'), 'Início'),
         h('h1', { class: 'titulo-tela' }, 'REOBRA', h('small', { class: 'titulo-obra' }, ' · ' + obra.codigo))),
       h('div', { class: 'grade-modulos grade-acoes' },
         acao('Cadastrar sobra', 'mais', '/reobra/sobras/nova', !regional && d.pode('reobra.cadastrar'), 'card-destaque'),
         acao('Catálogo regional', 'busca', '/reobra/catalogo', true, regional || !d.pode('reobra.cadastrar') ? 'card-destaque' : ''),
+        acao('Estoque parado', 'relogio', '/reobra/estoque', true, '', d.pode('reobra.estoque.avaliar') ? epPend.length : 0),
         acao('Meu pedido', 'carrinho', '/reobra/carrinho', !regional && d.pode('reobra.solicitar'), '', c.itens.length),
         acao('Solicitações', 'lista', '/reobra/solicitacoes', true, '', tarefas),
         acao('Sobras da obra', 'reciclar', '/reobra/sobras', !regional),
         acao('Relatórios', 'relatorio', '/reobra/relatorios', pode('reobra.relatorios'))),
       h('div', { class: 'indicadores indicadores-ferr' },
         indicador('Catálogo regional', d.catalogo.length, 'materiais de outras obras', '', '/reobra/catalogo', 'catalogo'),
+        d.estoqueTodos.length ? indicador('Estoque parado', epObra.length, moeda(epValor) + ' · ' + epPend.length + ' aguardando avaliação' + (epVenc.length ? ' (' + epVenc.length + ' com prazo vencido)' : ''),
+          epVenc.length ? 'ind-erro' : (epPend.length ? 'ind-alerta' : ''), '/reobra/estoque', 'estoque') : null,
         regional ? null : indicador('Sobras da obra', ativas.length, d.minhasSobras.filter((s) => Number(s.qtd_reservada) > 0).length + ' com reserva', '', '/reobra/sobras', 'sobras'),
         indicador('Para aprovar', d.paraAprovar.length, 'pedidos aguardando o engenheiro', d.paraAprovar.length ? 'ind-alerta' : '', '/reobra/solicitacoes/aprovar', 'aprovar'),
         indicador('Para transferir', d.paraTransferir.length, d.atrasadasBuild.length ? d.atrasadasBuild.length + ' com prazo da BUILD vencido' : 'na BUILD',

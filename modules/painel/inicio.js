@@ -145,7 +145,10 @@ async function montar(obra, f, navegar, { tv = false } = {}) {
     const x = ag.REOBRA;
     cards.push(card('REOBRA', [['Sobras disponíveis', inteiro(x.sobras) + (verCusto && x.valorSobras ? ' · ' + moeda(x.valorSobras) : '')],
       ['Recebidas no período', inteiro(t.reobra_recebidas)], verCusto ? ['Economia no período', moeda(t.reobra_economia), 'texto-ok'] : null,
-      ['BUILD atrasadas', inteiro(x.build), x.build ? 'texto-erro' : '']]));
+      ['BUILD atrasadas', inteiro(x.build), x.build ? 'texto-erro' : ''],
+      x.parados ? ['Estoque parado', inteiro(x.parados) + (verCusto ? ' · ' + moeda(x.valorParado) : '')] : null,
+      x.parados ? ['Estoque parado avaliado', pct(x.pctAvaliado) + (x.epVencidos ? ` (${inteiro(x.epVencidos)} com prazo vencido)` : ''), x.epVencidos ? 'texto-erro' : ''] : null,
+      verCusto && x.epTransferido ? ['Transferido do estoque parado', moeda(x.epTransferido), 'texto-ok'] : null]));
   }
   if (ag.LOC_MAQUINAS) {
     const x = ag.LOC_MAQUINAS;

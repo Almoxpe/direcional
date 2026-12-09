@@ -80,9 +80,11 @@ export const pode = (perm) => auth.tem(perm);
 
 /* ---------------- dados locais ---------------- */
 export async function dadosReobra(obraId) {
-  const [obras, sobras, sols, itens, insumos, feriados] = await Promise.all(
-    ['REOBRA_OBRAS', 'SOBRAS', 'SOLICITACOES_REOBRA', 'ITENS_REOBRA', 'INSUMOS', 'FERIADOS'].map((t) => db.todos(t)));
+  const [obras, sobras, sols, itens, insumos, feriados, estoque] = await Promise.all(
+    ['REOBRA_OBRAS', 'SOBRAS', 'SOLICITACOES_REOBRA', 'ITENS_REOBRA', 'INSUMOS', 'FERIADOS', 'ESTOQUE_PARADO'].map((t) => db.todos(t)));
   const d = { obraId, sobras, solicitacoes: sols, itens, insumos, feriados };
+  d.estoque = estoque.filter((r) => r.ativo !== false && r.presente !== false);
+  d.estoqueTodos = estoque;
   d.obrasR = Object.fromEntries(obras.map((o) => [o.id, o]));
   d.obra = (id) => d.obrasR[id] || null;
   d.codObra = (id) => d.obrasR[id]?.codigo || '—';
@@ -237,4 +239,40 @@ export function linhaTempo(movs) {
       txt.length ? h('p', {}, txt.join(' · ')) : null,
       h('small', { class: 'ajuda' }, 'Registrado por ' + (m.usuario || '—')));
   }));
+}
+
+/* ---------------- estoque parado (planilha do BI) ---------------- */
+export const AVALIACOES = {
+  PENDENTE: { nome: 'Aguardando avaliação', tipo: 'alerta' },
+  UTILIZAR: { nome: 'Será utilizado pela obra', tipo: 'info' },
+  SOBRA_TOTAL: { nome: 'Sobra total', tipo: 'ok' },
+  SOBRA_PARCIAL: { nome: 'Sobra parcial', tipo: 'ok' }
+};
+/** Faixas de dias parado usadas nos filtros e nas cores. */
+export const FAIXAS = [
+  { id: 'ATE100', nome: 'Até 100 dias', min: 0, max: 100, cls: 'faixa-1' },
+  { id: 'ATE180', nome: '101 a 180 dias', min: 101, max: 180, cls: 'faixa-2' },
+  { id: 'ATE300', nome: '181 a 300 dias', min: 181, max: 300, cls: 'faixa-3' },
+  { id: 'MAIS300', nome: 'Acima de 300 dias', min: 301, max: Infinity, cls: 'faixa-4' }
+];
+const hojeRecife = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Recife' }).format(new Date());
+/** Dias parado hoje (pela data de entrada do BI; sem data, o número da importação). */
+export function diasParado(r) {
+  if (r.data_entrada && /^\d{4}-\d{2}-\d{2}$/.test(r.data_entrada)) {
+    return Math.round((Date.parse(hojeRecife() + 'T12:00:00Z') - Date.parse(r.data_entrada + 'T12:00:00Z')) / 86400000);
+  }
+  return Number(r.dias_parado) || 0;
+}
+export const faixaDe = (dias) => FAIXAS.find((f) => dias >= f.min && dias <= f.max) || FAIXAS[0];
+export const prazoVencido = (r) => (r.avaliacao || 'PENDENTE') === 'PENDENTE' && !!r.prazo_avaliacao && r.prazo_avaliacao < new Date().toISOString();
+/** Sobra ligada ao item (para o botão Solicitar transferência). */
+export function sobraDoItem(d, r) {
+  if (!r.sobra_id || !['SOBRA_TOTAL', 'SOBRA_PARCIAL'].includes(r.avaliacao)) return null;
+  return d.sobra(r.sobra_id) || null;
+}
+export function seloAvaliacao(r, d) {
+  const a = r.avaliacao || 'PENDENTE';
+  if (a === 'UTILIZAR') return selo('Será utilizado pela obra ' + (d ? d.codObra(r.obra_id) : ''), 'info');
+  if (a === 'PENDENTE') return prazoVencido(r) ? selo('Prazo para avaliar vencido', 'erro') : selo('Aguardando avaliação', 'alerta');
+  return selo(AVALIACOES[a].nome + ': ' + fmtQtd(r.qtd_sobra, r.unidade), 'ok');
 }

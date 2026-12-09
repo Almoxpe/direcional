@@ -11,7 +11,8 @@ const TIPOS = {
   'reobra.sobra.salvar': 'SOBRAS', 'reobra.sobra.ajustar': 'SOBRAS', 'reobra.sobra.retirar': 'SOBRAS',
   'reobra.solicitar': 'SOLICITACOES_REOBRA', 'reobra.decidir': 'SOLICITACOES_REOBRA', 'reobra.build.informar': 'SOLICITACOES_REOBRA',
   'reobra.receber': 'SOLICITACOES_REOBRA', 'reobra.cancelar': 'SOLICITACOES_REOBRA',
-  'reobra.insumo.salvar': 'INSUMOS', 'reobra.feriado.salvar': 'FERIADOS'
+  'reobra.insumo.salvar': 'INSUMOS', 'reobra.feriado.salvar': 'FERIADOS',
+  'reobra.estoque.avaliar': 'ESTOQUE_PARADO', 'reobra.estoque.interesse': 'ESTOQUE_PARADO'
 };
 Object.entries(TIPOS).forEach(([t, e]) => registrarTipo(t, e));
 
@@ -131,4 +132,42 @@ registrarAplicador('reobra.cancelar', async (op, L) => {
   const p = op.payload;
   await liberar(L, p.id);
   await L.put('SOLICITACOES_REOBRA', { id: p.id, status: 'CANCELADA', cancelado_em: op.criado_local_em, cancelado_por_nome: p._nome || '', motivo_cancelamento: p.motivo });
+});
+
+/* ---------------- estoque parado ---------------- */
+registrarAplicador('reobra.estoque.avaliar', async (op, L) => {
+  const p = op.payload;
+  const r = await L.get('ESTOQUE_PARADO', p.id);
+  if (!r) return;
+  const q = p.avaliacao === 'SOBRA_TOTAL' ? n(r.qtd_bi) : p.avaliacao === 'SOBRA_PARCIAL' ? arred(p.qtd_sobra) : 0;
+  const unidade = r.unidade || p.unidade || '';
+  let sobraId = r.sobra_id || '';
+  if (q > 0) {
+    const s = sobraId ? await L.get('SOBRAS', sobraId) : null;
+    if (s) {
+      const novaDisp = arred(q - n(s.qtd_reservada));
+      const delta = arred(novaDisp - n(s.qtd_disponivel));
+      await L.put('SOBRAS', { id: s.id, qtd_disponivel: novaDisp, qtd_cadastrada: arred(n(s.qtd_cadastrada) + delta), ativo: true });
+    } else {
+      sobraId = p.sobra_id;
+      await L.put('SOBRAS', { id: sobraId, obra_id: op.obra_id, codigo_insumo: r.codigo_insumo, descricao: String(r.descricao || '').slice(0, 150), unidade,
+        valor_medio: n(r.valor_unit) > 0 ? Math.round(n(r.valor_unit) * 100) / 100 : '', localizacao: p.localizacao || '', observacao: 'Estoque parado (BI)',
+        qtd_cadastrada: q, qtd_disponivel: q, qtd_reservada: 0, qtd_transferida: 0, qtd_baixada: 0, situacao: 'DISPONIVEL', ativo: true,
+        responsavel_id: op.usuario_id, responsavel_nome: p._nome || '', data_cadastro: op.criado_local_em, criado_em: op.criado_local_em });
+    }
+  } else if (sobraId) {
+    const s = await L.get('SOBRAS', sobraId);
+    if (s && n(s.qtd_disponivel) > 0) await L.put('SOBRAS', { id: s.id, ativo: false, qtd_disponivel: 0, qtd_baixada: arred(n(s.qtd_baixada) + n(s.qtd_disponivel)) });
+  }
+  await L.put('ESTOQUE_PARADO', { id: r.id, avaliacao: p.avaliacao, qtd_sobra: q, unidade, sobra_id: sobraId,
+    avaliado_em: op.criado_local_em, avaliado_por_nome: p._nome || '', aviso: '' });
+});
+
+registrarAplicador('reobra.estoque.interesse', async (op, L) => {
+  const p = op.payload;
+  const r = await L.get('ESTOQUE_PARADO', p.id);
+  if (!r) return;
+  let lista = Array.isArray(r.interesses) ? r.interesses.filter((x) => x.obra_id !== op.obra_id) : [];
+  if (p.interesse !== false) lista = lista.concat([{ obra_id: op.obra_id, usuario_id: op.usuario_id, nome: p._nome || '', em: op.criado_local_em }]);
+  await L.put('ESTOQUE_PARADO', { id: r.id, interesses: lista.length ? lista : null });
 });

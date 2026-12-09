@@ -103,6 +103,23 @@ export async function coletar(obraId) {
   };
 }
 
+/** Estoque parado (planilha do BI): itens, valor, % avaliado, prazos vencidos e o que já foi transferido. */
+export function estoqueParado(rb, incluir) {
+  const itens = (rb.estoque || []).filter(incluir);
+  const agoraIso = new Date().toISOString();
+  const pend = itens.filter((r) => (r.avaliacao || 'PENDENTE') === 'PENDENTE');
+  const sobras = Object.fromEntries((rb.sobras || []).map((s) => [s.id, s]));
+  const transferido = (rb.estoqueTodos || []).filter((r) => r.sobra_id && incluir(r)).reduce((t, r) => {
+    const s = sobras[r.sobra_id];
+    return t + (s ? num(s.qtd_transferida) * num(s.valor_medio) : 0);
+  }, 0);
+  return {
+    parados: itens.length, valorParado: itens.reduce((t, r) => t + num(r.valor_bi), 0),
+    pctAvaliado: itens.length ? Math.round(((itens.length - pend.length) * 1000) / itens.length) / 10 : null,
+    epVencidos: pend.filter((r) => r.prazo_avaliacao && r.prazo_avaliacao < agoraIso).length, epTransferido: transferido
+  };
+}
+
 /* ============================== ATENÇÃO AGORA ============================== */
 /**
  * Itens fora do prazo agora, um por obra e tipo: { obra_id, modulo, nivel ('erro' | 'alerta'), qtd, texto, destino }.
@@ -141,10 +158,12 @@ export function atencao(C) {
     const aprovar = porObra(abertas.filter((s) => s.status === 'AGUARDANDO_APROVACAO'));
     const build = porObra(abertas.filter((s) => s.status === 'APROVADA' && s.prazo_build && s.prazo_build < agoraIso), 'obra_origem_id');
     const receber = porObra(abertas.filter((s) => s.status === 'TRANSFERIDA'));
+    const epVenc = porObra((r.estoque || []).filter((x) => (x.avaliacao || 'PENDENTE') === 'PENDENTE' && x.prazo_avaliacao && x.prazo_avaliacao < agoraIso));
     obras.forEach((o) => {
       add('REOBRA', o, 'erro', build[o], '1 transferência com prazo da BUILD vencido', '{n} transferências com prazo da BUILD vencido', '/reobra/solicitacoes/transferir');
       add('REOBRA', o, 'alerta', aprovar[o], '1 solicitação aguardando o engenheiro', '{n} solicitações aguardando o engenheiro', '/reobra/solicitacoes/aprovar');
       add('REOBRA', o, 'alerta', receber[o], '1 recebimento de material pendente', '{n} recebimentos de material pendentes', '/reobra/solicitacoes/receber');
+      add('REOBRA', o, 'erro', epVenc[o], '1 item do estoque parado com prazo de avaliação vencido', '{n} itens do estoque parado com prazo de avaliação vencido', '/reobra/estoque');
     });
   }
 
@@ -287,7 +306,8 @@ export function agora(C) {
   if (rb) {
     const sobras = rb.sobras.filter((s) => s.ativo !== false && num(s.qtd_disponivel) > 0 && em('REOBRA', s));
     r.REOBRA = { sobras: sobras.length, valorSobras: sobras.reduce((t, s) => t + num(s.qtd_disponivel) * num(s.valor_medio), 0),
-      build: rb.solicitacoes.filter((s) => s.ativo !== false && s.status === 'APROVADA' && s.prazo_build && s.prazo_build < new Date().toISOString() && em('REOBRA', s, 'obra_origem_id')).length };
+      build: rb.solicitacoes.filter((s) => s.ativo !== false && s.status === 'APROVADA' && s.prazo_build && s.prazo_build < new Date().toISOString() && em('REOBRA', s, 'obra_origem_id')).length,
+      ...estoqueParado(rb, (x) => em('REOBRA', x)) };
   }
   const l = C.m.LOC_MAQUINAS;
   if (l) {
