@@ -2,11 +2,12 @@
  * Reobra — catálogo regional (sobras disponíveis de todas as obras) e o pedido em montagem.
  * O pedido é separado em uma solicitação por obra de origem e reserva o saldo no envio.
  */
-import { h, trocar, icone, toast, campo, vazio, normalizar, paginar, barraPaginas, confirmar } from '../../core/ui.js';
+import { h, trocar, icone, toast, campo, vazio, normalizar, paginar, barraPaginas, confirmar, selo } from '../../core/ui.js';
 import { sync } from '../../core/sync.js';
 import { auth } from '../../core/auth.js';
 import {
-  dadosReobra, cabecalhoReobra, rotulo, pendente, fmtQtd, moeda, temValor, lerQtd, carrinho, salvarCarrinho, mensagemFila, dataCurta, galeria
+  dadosReobra, cabecalhoReobra, rotulo, pendente, fmtQtd, moeda, temValor, lerQtd, carrinho, salvarCarrinho, mensagemFila, dataCurta, galeria,
+  diasParado, faixaDe, sobraDoItem, seloAvaliacao
 } from './comum.js';
 import { adicionarAoPedido } from './sobras.js';
 
@@ -14,8 +15,11 @@ export async function telaCatalogo(raiz, { obra, navegar }) {
   let pagina = 1;
   const busca = h('input', { type: 'search', placeholder: 'Código ou descrição do material', 'aria-label': 'Buscar no catálogo', 'data-teste': 'catalogo-busca' });
   const selObra = h('select', { 'aria-label': 'Obra de origem', 'data-teste': 'catalogo-obra' });
+  const selTipo = h('select', { 'aria-label': 'Mostrar', 'data-teste': 'catalogo-tipo' },
+    h('option', { value: '' }, 'Tudo'), h('option', { value: 'PEDIR' }, 'Disponível para pedir'), h('option', { value: 'AVALIADO' }, 'Avaliado pelo engenheiro'),
+    h('option', { value: 'PENDENTE' }, 'Estoque parado aguardando avaliação'), h('option', { value: 'UTILIZAR' }, 'Será utilizado pela obra'));
   const selOrdem = h('select', { 'aria-label': 'Ordenar' },
-    h('option', { value: 'desc' }, 'Ordem alfabética'), h('option', { value: 'recentes' }, 'Mais recentes'), h('option', { value: 'valor' }, 'Maior valor disponível'));
+    h('option', { value: 'desc' }, 'Ordem alfabética'), h('option', { value: 'recentes' }, 'Mais recentes'), h('option', { value: 'valor' }, 'Maior valor'));
   const lista = h('div');
   const resumo = h('p', { class: 'ajuda' });
   const btnPedido = h('a', { class: 'btn btn-pri', href: '#/reobra/carrinho', 'data-teste': 'ver-pedido' });
@@ -24,40 +28,93 @@ export async function telaCatalogo(raiz, { obra, navegar }) {
     const d = await dadosReobra(obra.id);
     const c = d.regional ? { itens: [] } : await carrinho(obra.id);
     const noPedido = new Set(c.itens.map((i) => i.sobra_id));
+    // o catálogo junta as sobras disponíveis e todo o estoque parado (planilha do BI) das outras obras
+    const estoque = d.estoque.filter((r) => r.obra_id !== obra.id && d.obrasR[r.obra_id]?.ativo !== false);
+    const ligadas = new Set(estoque.map((r) => r.sobra_id).filter(Boolean));
+    const vd = (s) => (temValor(s.valor_medio) ? Number(s.valor_medio) * Number(s.qtd_disponivel) : 0);
+    const entradas = [
+      ...d.catalogo.filter((s) => !ligadas.has(s.id)).map((s) => ({ tipo: 'SOBRA', s, obra_id: s.obra_id, codigo: s.codigo_insumo, descricao: s.descricao,
+        valor: vd(s), data: s.data_cadastro || '', estado: 'PEDIR' })),
+      ...estoque.map((r) => {
+        const sb = sobraDoItem(d, r);
+        const disp = sb && sb.ativo && Number(sb.qtd_disponivel) > 0 ? sb : null;
+        const a = r.avaliacao || 'PENDENTE';
+        return { tipo: 'ESTOQUE', r, s: disp, obra_id: r.obra_id, codigo: r.codigo_insumo, descricao: r.descricao, valor: disp ? vd(disp) || Number(r.valor_bi) : Number(r.valor_bi),
+          data: r.primeira_vez_em || r.criado_em || '', estado: a === 'PENDENTE' ? 'PENDENTE' : a === 'UTILIZAR' ? 'UTILIZAR' : (disp ? 'PEDIR' : 'ESGOTADA') };
+      })];
     if (primeira) {
-      const obrasCat = [...new Set(d.catalogo.map((s) => s.obra_id))].map((id) => d.obra(id) || { id, codigo: id }).sort((a, b) => a.codigo.localeCompare(b.codigo));
+      const obrasCat = [...new Set(entradas.map((e) => e.obra_id))].map((id) => d.obra(id) || { id, codigo: id }).sort((a, b) => a.codigo.localeCompare(b.codigo));
       trocar(selObra, h('option', { value: '' }, 'Todas as obras'), obrasCat.map((o) => h('option', { value: o.id }, o.codigo + (o.nome ? ' – ' + o.nome : ''))));
       primeira = false;
     }
     const t = normalizar(busca.value);
-    const f = d.catalogo.filter((s) => (!selObra.value || s.obra_id === selObra.value) && (!t || normalizar(`${s.codigo_insumo} ${s.descricao}`).includes(t)));
-    const vd = (s) => (temValor(s.valor_medio) ? Number(s.valor_medio) * Number(s.qtd_disponivel) : 0);
-    f.sort(selOrdem.value === 'recentes' ? (a, b) => ((a.data_cadastro || '') < (b.data_cadastro || '') ? 1 : -1)
-      : selOrdem.value === 'valor' ? (a, b) => vd(b) - vd(a) : (a, b) => a.descricao.localeCompare(b.descricao, 'pt-BR'));
-    const total = f.reduce((t2, s) => t2 + vd(s), 0);
-    trocar(resumo, `${f.length} material(is) disponível(is)` + (total ? ' · ' + moeda(total) + ' em valor médio' : ''));
+    const tipoOk = (e) => {
+      switch (selTipo.value) {
+        case 'PEDIR': return e.estado === 'PEDIR';
+        case 'AVALIADO': return e.tipo === 'ESTOQUE' && e.estado !== 'PENDENTE';
+        case 'PENDENTE': return e.estado === 'PENDENTE';
+        case 'UTILIZAR': return e.estado === 'UTILIZAR';
+        default: return true;
+      }
+    };
+    const f = entradas.filter((e) => tipoOk(e) && (!selObra.value || e.obra_id === selObra.value) && (!t || normalizar(`${e.codigo} ${e.descricao}`).includes(t)));
+    f.sort(selOrdem.value === 'recentes' ? (a, b) => (a.data < b.data ? 1 : -1)
+      : selOrdem.value === 'valor' ? (a, b) => b.valor - a.valor : (a, b) => String(a.descricao).localeCompare(String(b.descricao), 'pt-BR'));
+    const pedir = f.filter((e) => e.estado === 'PEDIR');
+    const total = pedir.reduce((t2, e) => t2 + (e.s ? vd(e.s) : 0), 0);
+    trocar(resumo, `${f.length} material(is) · ${pedir.length} disponível(is) para pedir` + (total ? ' (' + moeda(total) + ' em valor médio)' : '') +
+      ` · ${f.filter((e) => e.estado === 'PENDENTE').length} do estoque parado aguardando avaliação`);
     trocar(btnPedido, icone('carrinho'), 'Meu pedido', c.itens.length ? h('b', { class: 'contagem' }, String(c.itens.length)) : null);
-    btnPedido.hidden = d.regional || !d.pode('reobra.solicitar');
+    const podePedir = !d.regional && d.pode('reobra.solicitar');
+    btnPedido.hidden = !podePedir;
+    const botaoPedir = (s) => (podePedir ? h('button', { class: 'btn ' + (noPedido.has(s.id) ? 'btn-sec' : 'btn-pri'), 'data-teste': 'catalogo-adicionar',
+      onclick: async () => { if (await adicionarAoPedido(obra, s, null)) desenhar(); } }, noPedido.has(s.id) ? 'No pedido ✓' : 'Pedir') : null);
     const pg = paginar(f, pagina, 30);
-    trocar(lista, pg.itens.length ? h('ul', { class: 'lista-cards' }, pg.itens.map((s) => {
-      const o = d.obra(s.obra_id);
-      return h('li', { class: 'item', 'data-teste': 'item-catalogo' },
-        galeria((s.foto_ids || []).slice(0, 1)),
-        h('a', { class: 'item-principal item-link', href: '#/reobra/sobra/' + s.id },
-          h('strong', {}, rotulo(s)),
-          h('span', {}, `${fmtQtd(s.qtd_disponivel, s.unidade)} disponível · obra ${o?.codigo || '—'}` + (o?.cidade ? ' (' + o.cidade + ')' : '')),
-          h('small', {}, [temValor(s.valor_medio) ? moeda(s.valor_medio) + '/' + s.unidade : 'Sem valor médio', s.localizacao, 'cadastrada ' + dataCurta(s.data_cadastro)].filter(Boolean).join(' · '))),
-        h('div', { class: 'item-selos' }, pendente(s)),
-        !d.regional && d.pode('reobra.solicitar') ? h('button', { class: 'btn ' + (noPedido.has(s.id) ? 'btn-sec' : 'btn-pri'), 'data-teste': 'catalogo-adicionar',
-          onclick: async () => { if (await adicionarAoPedido(obra, s, null)) desenhar(); } }, noPedido.has(s.id) ? 'No pedido ✓' : 'Pedir') : null);
-    })) : vazio(d.catalogo.length ? 'Nenhum material encontrado com esse filtro.' : 'Nenhuma outra obra tem sobras disponíveis no momento.', 'reciclar'),
+    trocar(lista, pg.itens.length ? h('ul', { class: 'lista-cards' }, pg.itens.map((e) => {
+      const o = d.obra(e.obra_id);
+      if (e.tipo === 'SOBRA') {
+        const s = e.s;
+        return h('li', { class: 'item', 'data-teste': 'item-catalogo' },
+          galeria((s.foto_ids || []).slice(0, 1)),
+          h('a', { class: 'item-principal item-link', href: '#/reobra/sobra/' + s.id },
+            h('strong', {}, rotulo(s)),
+            h('span', {}, `${fmtQtd(s.qtd_disponivel, s.unidade)} disponível · obra ${o?.codigo || '—'}` + (o?.cidade ? ' (' + o.cidade + ')' : '')),
+            h('small', {}, [temValor(s.valor_medio) ? moeda(s.valor_medio) + '/' + s.unidade : 'Sem valor médio', s.localizacao, 'cadastrada ' + dataCurta(s.data_cadastro)].filter(Boolean).join(' · '))),
+          h('div', { class: 'item-selos' }, pendente(s)),
+          botaoPedir(s));
+      }
+      const r = e.r;
+      const dias = diasParado(r);
+      const fx = faixaDe(dias);
+      const interesses = Array.isArray(r.interesses) ? r.interesses : [];
+      const meu = interesses.some((x) => x.obra_id === obra.id);
+      const cls = e.estado === 'UTILIZAR' ? ' ep-utilizar' : e.estado === 'PEDIR' || e.estado === 'ESGOTADA' ? ' ep-sobra ep-avaliado' : '';
+      return h('li', { class: 'item ep-item' + cls, 'data-teste': 'item-catalogo' },
+        h('div', { class: 'item-principal' },
+          h('strong', {}, r.codigo_insumo + ' – ' + r.descricao),
+          h('span', {}, e.s ? `${fmtQtd(e.s.qtd_disponivel, e.s.unidade)} disponível · obra ${o?.codigo || '—'}`
+            : `${fmtQtd(r.qtd_bi, r.unidade)} parado no estoque · obra ${o?.codigo || '—'}`),
+          h('small', {}, [moeda(r.valor_bi) + ' parado', dias + ' dias parado',
+            e.estado !== 'PENDENTE' && r.avaliado_por_nome ? 'avaliado por ' + r.avaliado_por_nome + ' em ' + dataCurta(r.avaliado_em) : ''].filter(Boolean).join(' · ')),
+          interesses.length ? h('small', { class: 'ep-interesse' }, 'Interesse: ' + interesses.map((x) => 'obra ' + d.codObra(x.obra_id)).join(', ')) : null),
+        h('div', { class: 'item-selos' }, selo('Estoque parado', 'neutro'), h('span', { class: 'selo ' + fx.cls }, fx.nome), seloAvaliacao(r, d), pendente(r)),
+        e.s ? botaoPedir(e.s) : null,
+        podePedir && e.estado === 'PENDENTE' ? h('button', { class: 'btn btn-sec', 'data-teste': 'catalogo-interesse', onclick: async () => {
+          await sync.enfileirar('reobra.estoque.interesse', { id: r.id, interesse: !meu, _nome: auth.usuario?.nome || '' }, { obra_id: obra.id,
+            descricao: (!meu ? 'Interesse em ' : 'Interesse retirado: ') + r.codigo_insumo });
+          toast(!meu ? 'Interesse registrado. O engenheiro da obra será avisado.' : 'Interesse retirado.', 'ok');
+          desenhar();
+        } }, meu ? 'Retirar interesse' : 'Tenho interesse') : null);
+    })) : vazio(entradas.length ? 'Nenhum material encontrado com esse filtro.' : 'Nenhuma outra obra tem sobras ou estoque parado no momento.', 'reciclar'),
     barraPaginas(pg, (p) => { pagina = p; desenhar(); window.scrollTo(0, 0); }));
   };
-  [busca, selObra, selOrdem].forEach((el) => el.addEventListener(el === busca ? 'input' : 'change', () => { pagina = 1; desenhar(); }));
+  [busca, selObra, selTipo, selOrdem].forEach((el) => el.addEventListener(el === busca ? 'input' : 'change', () => { pagina = 1; desenhar(); }));
   trocar(raiz, h('section', { class: 'conteudo' },
     cabecalhoReobra('Catálogo regional', obra, null),
     h('div', { class: 'barra' }, h('label', { class: 'busca' }, icone('busca'), busca), btnPedido),
-    h('div', { class: 'filtros' }, campo('Obra de origem', selObra), campo('Ordenar', selOrdem)),
+    h('div', { class: 'filtros' }, campo('Obra de origem', selObra), campo('Mostrar', selTipo), campo('Ordenar', selOrdem)),
+    h('p', { class: 'ajuda ep-legenda' }, h('span', { class: 'ep-leg ep-leg-sobra' }), 'Sobra informada pelo engenheiro ',
+      h('span', { class: 'ep-leg ep-leg-utilizar' }), 'Será utilizado pela obra'),
     resumo, lista));
   await desenhar();
   return sync.ouvir(() => { if (!sync.emAndamento && raiz.isConnected) desenhar(); });
