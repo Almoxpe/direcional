@@ -265,14 +265,15 @@ export function diasParado(r) {
 }
 export const faixaDe = (dias) => FAIXAS.find((f) => dias >= f.min && dias <= f.max) || FAIXAS[0];
 export const prazoVencido = (r) => (r.avaliacao || 'PENDENTE') === 'PENDENTE' && !!r.prazo_avaliacao && r.prazo_avaliacao < new Date().toISOString();
-/** Sobra ligada ao item (para o botão Solicitar transferência). */
+/** Sobra ligada ao item (para o botão Solicitar transferência).
+ *  Todo item fica disponível para transferência, salvo o que o engenheiro marcar "vai utilizar". */
 export function sobraDoItem(d, r) {
-  if (!r.sobra_id || !['SOBRA_TOTAL', 'SOBRA_PARCIAL'].includes(r.avaliacao)) return null;
+  if (!r.sobra_id || (r.avaliacao || 'PENDENTE') === 'UTILIZAR') return null;
   return d.sobra(r.sobra_id) || null;
 }
 export function seloAvaliacao(r, d) {
   const a = r.avaliacao || 'PENDENTE';
   if (a === 'UTILIZAR') return selo('Será utilizado pela obra ' + (d ? d.codObra(r.obra_id) : ''), 'info');
-  if (a === 'PENDENTE') return prazoVencido(r) ? selo('Prazo para avaliar vencido', 'erro') : selo('Aguardando avaliação', 'alerta');
+  if (a === 'PENDENTE') return prazoVencido(r) ? selo('Prazo para avaliar vencido', 'erro') : selo('Ainda não avaliado', 'alerta');
   return selo(AVALIACOES[a].nome + ': ' + fmtQtd(r.qtd_sobra, r.unidade), 'ok');
 }

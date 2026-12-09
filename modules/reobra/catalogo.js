@@ -17,7 +17,7 @@ export async function telaCatalogo(raiz, { obra, navegar }) {
   const selObra = h('select', { 'aria-label': 'Obra de origem', 'data-teste': 'catalogo-obra' });
   const selTipo = h('select', { 'aria-label': 'Mostrar', 'data-teste': 'catalogo-tipo' },
     h('option', { value: '' }, 'Tudo'), h('option', { value: 'PEDIR' }, 'Disponível para pedir'), h('option', { value: 'AVALIADO' }, 'Avaliado pelo engenheiro'),
-    h('option', { value: 'PENDENTE' }, 'Estoque parado aguardando avaliação'), h('option', { value: 'UTILIZAR' }, 'Será utilizado pela obra'));
+    h('option', { value: 'PENDENTE' }, 'Estoque parado ainda não avaliado'), h('option', { value: 'UTILIZAR' }, 'Será utilizado pela obra'));
   const selOrdem = h('select', { 'aria-label': 'Ordenar' },
     h('option', { value: 'desc' }, 'Ordem alfabética'), h('option', { value: 'recentes' }, 'Mais recentes'), h('option', { value: 'valor' }, 'Maior valor'));
   const lista = h('div');
@@ -50,7 +50,7 @@ export async function telaCatalogo(raiz, { obra, navegar }) {
     const t = normalizar(busca.value);
     const tipoOk = (e) => {
       switch (selTipo.value) {
-        case 'PEDIR': return e.estado === 'PEDIR';
+        case 'PEDIR': return !!e.s;
         case 'AVALIADO': return e.tipo === 'ESTOQUE' && e.estado !== 'PENDENTE';
         case 'PENDENTE': return e.estado === 'PENDENTE';
         case 'UTILIZAR': return e.estado === 'UTILIZAR';
@@ -60,10 +60,10 @@ export async function telaCatalogo(raiz, { obra, navegar }) {
     const f = entradas.filter((e) => tipoOk(e) && (!selObra.value || e.obra_id === selObra.value) && (!t || normalizar(`${e.codigo} ${e.descricao}`).includes(t)));
     f.sort(selOrdem.value === 'recentes' ? (a, b) => (a.data < b.data ? 1 : -1)
       : selOrdem.value === 'valor' ? (a, b) => b.valor - a.valor : (a, b) => String(a.descricao).localeCompare(String(b.descricao), 'pt-BR'));
-    const pedir = f.filter((e) => e.estado === 'PEDIR');
+    const pedir = f.filter((e) => !!e.s);
     const total = pedir.reduce((t2, e) => t2 + (e.s ? vd(e.s) : 0), 0);
     trocar(resumo, `${f.length} material(is) · ${pedir.length} disponível(is) para pedir` + (total ? ' (' + moeda(total) + ' em valor médio)' : '') +
-      ` · ${f.filter((e) => e.estado === 'PENDENTE').length} do estoque parado aguardando avaliação`);
+      ` · ${f.filter((e) => e.estado === 'PENDENTE').length} do estoque parado ainda não avaliado`);
     trocar(btnPedido, icone('carrinho'), 'Meu pedido', c.itens.length ? h('b', { class: 'contagem' }, String(c.itens.length)) : null);
     const podePedir = !d.regional && d.pode('reobra.solicitar');
     btnPedido.hidden = !podePedir;
@@ -99,7 +99,7 @@ export async function telaCatalogo(raiz, { obra, navegar }) {
           interesses.length ? h('small', { class: 'ep-interesse' }, 'Interesse: ' + interesses.map((x) => 'obra ' + d.codObra(x.obra_id)).join(', ')) : null),
         h('div', { class: 'item-selos' }, selo('Estoque parado', 'neutro'), h('span', { class: 'selo ' + fx.cls }, fx.nome), seloAvaliacao(r, d), pendente(r)),
         e.s ? botaoPedir(e.s) : null,
-        podePedir && e.estado === 'PENDENTE' ? h('button', { class: 'btn btn-sec', 'data-teste': 'catalogo-interesse', onclick: async () => {
+        podePedir && e.estado === 'PENDENTE' && !e.s ? h('button', { class: 'btn btn-sec', 'data-teste': 'catalogo-interesse', onclick: async () => {
           await sync.enfileirar('reobra.estoque.interesse', { id: r.id, interesse: !meu, _nome: auth.usuario?.nome || '' }, { obra_id: obra.id,
             descricao: (!meu ? 'Interesse em ' : 'Interesse retirado: ') + r.codigo_insumo });
           toast(!meu ? 'Interesse registrado. O engenheiro da obra será avisado.' : 'Interesse retirado.', 'ok');

@@ -49,7 +49,7 @@ async function telaLista(raiz, { obra, navegar }) {
   const selObra = h('select', { 'aria-label': 'Obra', 'data-teste': 'ep-obra' });
   const selSit = h('select', { 'aria-label': 'Situação', 'data-teste': 'ep-situacao' },
     h('option', { value: '' }, 'Todas'), h('option', { value: 'PENDENTE' }, 'Aguardando avaliação'), h('option', { value: 'VENCIDO' }, 'Prazo para avaliar vencido'),
-    h('option', { value: 'UTILIZAR' }, 'Será utilizado'), h('option', { value: 'SOBRA' }, 'Sobra disponível para transferência'),
+    h('option', { value: 'UTILIZAR' }, 'Será utilizado'), h('option', { value: 'SOBRA' }, 'Disponível para transferência'),
     h('option', { value: 'INTERESSE' }, 'Com interesse de outras obras'));
   const selFaixa = h('select', { 'aria-label': 'Dias parado', 'data-teste': 'ep-faixa' }, h('option', { value: '' }, 'Todas'), FAIXAS.map((f) => h('option', { value: f.id }, f.nome)));
   const selOrdem = h('select', { 'aria-label': 'Ordenar' },
@@ -117,7 +117,7 @@ async function telaLista(raiz, { obra, navegar }) {
       ind('Itens parados', base.length, moeda(valor) + ' parado', '', 'itens', ''),
       ind('Avaliados', base.length ? Math.round((avaliados.length * 100) / base.length) + '%' : '—', `${avaliados.length} de ${base.length}`, avaliados.length === base.length && base.length ? 'ind-ok' : '', 'avaliados', ''),
       ind('Aguardando avaliação', base.length - avaliados.length, vencidos.length ? vencidos.length + ' com prazo vencido' : 'sem prazo vencido', vencidos.length ? 'ind-erro' : (base.length - avaliados.length ? 'ind-alerta' : ''), 'pendentes', vencidos.length ? 'VENCIDO' : 'PENDENTE'),
-      ind('Sobras para transferir', sobras.length, valorSobras ? moeda(valorSobras) : '', 'ind-ok', 'sobras', 'SOBRA'));
+      ind('Disponível para transferir', sobras.length, valorSobras ? moeda(valorSobras) : '', 'ind-ok', 'sobras', 'SOBRA'));
     const imps = (await db.todos('IMPORTACOES_ESTOQUE')).filter((i) => i.tipo === 'ESTOQUE').sort((a, b) => (a.criado_em < b.criado_em ? 1 : -1));
     trocar(ultima, imps[0] ? `Última importação do BI: ${dataHora(imps[0].criado_em)} por ${imps[0].usuario_nome || '—'} (${imps[0].itens} itens).` : 'Nenhuma planilha do BI importada ainda.');
     const totalF = filtrados.reduce((s, r) => s + Number(r.valor_bi || 0), 0);
@@ -145,7 +145,7 @@ async function telaLista(raiz, { obra, navegar }) {
     const sobraDisp = s && s.ativo && Number(s.qtd_disponivel) > 0 ? s : null;
     const interesses = Array.isArray(r.interesses) ? r.interesses : [];
     const meuInteresse = interesses.some((x) => x.obra_id === obra.id);
-    return h('li', { class: 'item ep-item' + (a === 'UTILIZAR' ? ' ep-utilizar' : '') + (sobraDisp ? ' ep-sobra' : '') + (prazoVencido(r) ? ' ep-vencido' : ''), 'data-teste': 'ep-item' },
+    return h('li', { class: 'item ep-item' + (a === 'UTILIZAR' ? ' ep-utilizar' : '') + (sobraDisp && a !== 'PENDENTE' ? ' ep-sobra' : '') + (prazoVencido(r) ? ' ep-vencido' : ''), 'data-teste': 'ep-item' },
       h('div', { class: 'item-principal' },
         h('strong', {}, r.codigo_insumo + ' – ' + r.descricao),
         h('span', {}, `Obra ${d.codObra(r.obra_id)} · ${fmtQtd(r.qtd_bi, r.unidade)}${r.unidade ? '' : ' (sem unidade)'} · ${moeda(r.valor_bi)} parado`),
@@ -162,7 +162,7 @@ async function telaLista(raiz, { obra, navegar }) {
           a === 'PENDENTE' ? 'Avaliar' : 'Alterar avaliação') : null,
         podePedir && sobraDisp ? h('button', { class: 'btn ' + (noPedido.has(sobraDisp.id) ? 'btn-sec' : 'btn-pri'), 'data-teste': 'ep-solicitar',
           onclick: async () => { if (await adicionarAoPedido(obra, sobraDisp, navegar)) desenhar(); } }, icone('carrinho'), noPedido.has(sobraDisp.id) ? 'No pedido ✓' : 'Solicitar transferência') : null,
-        podePedir && a === 'PENDENTE' ? h('button', { class: 'btn btn-sec', 'data-teste': 'ep-interesse', onclick: () => interesse(r, !meuInteresse) },
+        podePedir && a === 'PENDENTE' && !sobraDisp ? h('button', { class: 'btn btn-sec', 'data-teste': 'ep-interesse', onclick: () => interesse(r, !meuInteresse) },
           meuInteresse ? 'Retirar interesse' : 'Tenho interesse') : null,
         s ? h('a', { class: 'btn btn-link', href: '#/reobra/sobra/' + s.id }, 'Ver sobra') : null));
   };
@@ -182,9 +182,10 @@ async function telaLista(raiz, { obra, navegar }) {
     const form = h('form', { class: 'form', onsubmit: (e) => e.preventDefault() },
       h('p', {}, h('strong', {}, r.codigo_insumo + ' – ' + r.descricao), h('br'),
         `Saldo no BI: ${fmtQtd(r.qtd_bi, r.unidade)} · ${moeda(r.valor_bi)} · ${diasParado(r)} dias parado`),
+      h('p', { class: 'ajuda' }, 'Enquanto não for avaliado, todo o saldo fica disponível para outras obras pedirem.'),
       h('fieldset', { class: 'ep-opcoes' },
-        opcao('UTILIZAR', 'Vou utilizar na obra', 'O item fica destacado para todos os engenheiros.'),
-        opcao('SOBRA_TOTAL', 'Sobra total', 'Toda a quantidade fica disponível para outras obras pedirem.'),
+        opcao('UTILIZAR', 'Vou utilizar na obra', 'O item sai da lista de transferência e fica destacado para todos os engenheiros.'),
+        opcao('SOBRA_TOTAL', 'Sobra total', 'Toda a quantidade continua disponível para outras obras pedirem.'),
         opcao('SOBRA_PARCIAL', 'Sobra parcial', 'Informe quanto sobra; o restante será utilizado.')),
       extras);
     const atualizar = () => {

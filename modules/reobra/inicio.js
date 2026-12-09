@@ -63,6 +63,11 @@ async function inicio(raiz, { obra, navegar }) {
     const epPend = epObra.filter((r) => (r.avaliacao || 'PENDENTE') === 'PENDENTE');
     const epVenc = epPend.filter(prazoVencido);
     const epValor = epObra.reduce((t, r) => t + Number(r.valor_bi || 0), 0);
+    // catálogo regional = sobras disponíveis + todo o estoque parado das outras obras (sem contar duas vezes)
+    const epOutras = d.estoque.filter((r) => r.obra_id !== obra.id);
+    const ligadasCat = new Set(epOutras.map((r) => r.sobra_id).filter(Boolean));
+    const catLigadas = d.catalogo.filter((s) => ligadasCat.has(s.id)).length;
+    const catTotal = d.catalogo.length - catLigadas + epOutras.length;
     trocar(raiz, h('section', { class: 'conteudo' },
       h('div', { class: 'ferr-cab' }, h('a', { href: '#/menu', class: 'btn-link' }, icone('voltar'), 'Início'),
         h('h1', { class: 'titulo-tela' }, 'REOBRA', h('small', { class: 'titulo-obra' }, ' · ' + obra.codigo))),
@@ -75,7 +80,7 @@ async function inicio(raiz, { obra, navegar }) {
         acao('Sobras da obra', 'reciclar', '/reobra/sobras', !regional),
         acao('Relatórios', 'relatorio', '/reobra/relatorios', pode('reobra.relatorios'))),
       h('div', { class: 'indicadores indicadores-ferr' },
-        indicador('Catálogo regional', d.catalogo.length, 'materiais de outras obras', '', '/reobra/catalogo', 'catalogo'),
+        indicador('Catálogo regional', catTotal, (d.catalogo.length - catLigadas) + ' sobra(s) e ' + epOutras.length + ' do estoque parado', '', '/reobra/catalogo', 'catalogo'),
         d.estoqueTodos.length ? indicador('Estoque parado', epObra.length, moeda(epValor) + ' · ' + epPend.length + ' aguardando avaliação' + (epVenc.length ? ' (' + epVenc.length + ' com prazo vencido)' : ''),
           epVenc.length ? 'ind-erro' : (epPend.length ? 'ind-alerta' : ''), '/reobra/estoque', 'estoque') : null,
         regional ? null : indicador('Sobras da obra', ativas.length, d.minhasSobras.filter((s) => Number(s.qtd_reservada) > 0).length + ' com reserva', '', '/reobra/sobras', 'sobras'),
