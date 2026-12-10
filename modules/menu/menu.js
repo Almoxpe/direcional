@@ -146,29 +146,65 @@ export async function telaMenu(raiz, { navegar }) {
 }
 
 /** Avisos do aplicativo: o que está atrasado ou esperando ação nesta obra (mesma regra do "Atenção agora" do Painel). */
-async function carregarAvisos(caixa, obra, navegar) {
+// 8.2.7: cada aviso pode ser dispensado (neste aparelho, para este usuário). Volta se a situação mudar
+// (por exemplo, de 1 para 2 pedidos) ou se a pendência for resolvida e surgir de novo.
+const chaveAviso = (x) => [x.modulo, x.obra_id, x.texto].join('|');
+const chaveDispensados = () => 'avisos_dispensados:' + (auth.usuario?.id || '');
+
+async function carregarAvisos(caixa, obra, navegar, mostrarTodos = false) {
   try {
     const { coletar, atencao, MODULOS_PAINEL } = await import('../painel/coleta.js');
     const C = await coletar(obra.id, true);
-    const A = atencao(C);
+    const todos = atencao(C);
+    // guarda só as dispensas de avisos que ainda existem (o resto deixa de valer)
+    const salvos = (await db.meta(chaveDispensados())) || {};
+    const dispensados = {};
+    todos.forEach((x) => { if (salvos[chaveAviso(x)]) dispensados[chaveAviso(x)] = salvos[chaveAviso(x)]; });
+    if (Object.keys(dispensados).length !== Object.keys(salvos).length) await db.meta(chaveDispensados(), dispensados);
+    const ocultos = todos.filter((x) => dispensados[chaveAviso(x)]).length;
+    const A = mostrarTodos ? todos : todos.filter((x) => !dispensados[chaveAviso(x)]);
     if (!caixa.isConnected) return;
-    if (!A.length) return trocar(caixa);
+    if (!todos.length) return trocar(caixa);
+    const recarregar = (todosAgora) => carregarAvisos(caixa, obra, navegar, todosAgora);
+    const dispensar = async (x, voltar) => {
+      const d = (await db.meta(chaveDispensados())) || {};
+      if (voltar) delete d[chaveAviso(x)]; else d[chaveAviso(x)] = new Date().toISOString();
+      await db.meta(chaveDispensados(), d);
+      if (!voltar) toast('Aviso dispensado. Ele volta se a situação mudar.', 'info');
+      recarregar(mostrarTodos);
+    };
     const codigo = (id) => C.todas.find((o) => o.id === id)?.codigo || '';
     const varias = obra.id === 'REGIONAL';
-    trocar(caixa, h('h2', { class: 'subtitulo' }, icone('alerta'), ` Avisos (${A.length})`),
-      h('ul', { class: 'lista-atencao' }, A.slice(0, 8).map((x) => h('li', {},
-        h('button', { class: 'item-atencao atencao-' + x.nivel, 'data-teste': 'aviso-menu', onclick: async () => {
-          if (x.obra_id && x.obra_id !== obra.id) {
-            await db.meta('obra_ativa', x.obra_id);
-            toast('Obra ativa trocada para ' + codigo(x.obra_id) + '.', 'info');
-          }
-          navegar(x.destino);
-        } },
-        h('span', { class: 'atencao-marca' }, x.nivel === 'erro' ? 'Atrasado' : 'Atenção'),
-        varias ? h('strong', { class: 'atencao-obra' }, codigo(x.obra_id)) : null,
-        h('span', { class: 'atencao-texto' }, x.texto),
-        h('span', { class: 'atencao-modulo' }, MODULOS_PAINEL[x.modulo]?.nome || x.modulo))))),
-      A.length > 8 ? h('p', { class: 'ajuda' }, `E mais ${A.length - 8} aviso(s). Abra cada módulo para ver tudo.`) : null);
+    const rodape = [];
+    if (A.length > 8) rodape.push(h('p', { class: 'ajuda' }, `E mais ${A.length - 8} aviso(s). Abra cada módulo para ver tudo.`));
+    if (ocultos && !mostrarTodos) {
+      rodape.push(h('button', { class: 'link-avisos', 'data-teste': 'avisos-ver-dispensados', onclick: () => recarregar(true) },
+        `Ver ${ocultos === 1 ? '1 aviso dispensado' : ocultos + ' avisos dispensados'}`));
+    } else if (mostrarTodos && ocultos) {
+      rodape.push(h('button', { class: 'link-avisos', onclick: () => recarregar(false) }, 'Ocultar os dispensados'));
+    }
+    trocar(caixa, A.length ? h('h2', { class: 'subtitulo' }, icone('alerta'), ` Avisos (${A.length})`) : null,
+      A.length ? h('ul', { class: 'lista-atencao' }, A.slice(0, 8).map((x) => {
+        const jaDispensado = !!dispensados[chaveAviso(x)];
+        return h('li', { class: 'aviso-linha' + (jaDispensado ? ' aviso-dispensado' : '') },
+          h('button', { class: 'item-atencao atencao-' + x.nivel, 'data-teste': 'aviso-menu', onclick: async () => {
+            if (x.obra_id && x.obra_id !== obra.id) {
+              await db.meta('obra_ativa', x.obra_id);
+              toast('Obra ativa trocada para ' + codigo(x.obra_id) + '.', 'info');
+            }
+            navegar(x.destino);
+          } },
+          h('span', { class: 'atencao-marca' }, x.nivel === 'erro' ? 'Atrasado' : 'Atenção'),
+          varias ? h('strong', { class: 'atencao-obra' }, codigo(x.obra_id)) : null,
+          h('span', { class: 'atencao-texto' }, x.texto),
+          h('span', { class: 'atencao-modulo' }, MODULOS_PAINEL[x.modulo]?.nome || x.modulo)),
+          jaDispensado
+            ? h('button', { class: 'btn-icone aviso-dispensar', 'data-teste': 'aviso-restaurar', title: 'Mostrar de novo', 'aria-label': 'Mostrar de novo',
+              onclick: () => dispensar(x, true) }, icone('sync'))
+            : h('button', { class: 'btn-icone aviso-dispensar', 'data-teste': 'aviso-dispensar', title: 'Dispensar aviso', 'aria-label': 'Dispensar aviso',
+              onclick: () => dispensar(x, false) }, icone('fechar')));
+      })) : null,
+      ...rodape);
   } catch (e) {
     console.warn('Avisos do menu:', e);
   }

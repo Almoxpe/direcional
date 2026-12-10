@@ -3,7 +3,7 @@
  * Ao publicar uma nova versão, altere VERSAO para forçar a atualização do cache.
  * As chamadas à API (POST) nunca passam pelo cache.
  */
-const VERSAO = 'direcional-v8.2.6';
+const VERSAO = 'direcional-v8.2.7';
 const APP = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'core/app.js', 'core/api.js', 'core/auth.js', 'core/config.js', 'core/db.js', 'core/sync.js', 'core/ui.js', 'core/versao.js',
