@@ -59,9 +59,21 @@ function registradorLocal() {
 const ESPERAS_MS = [5000, 30000, 120000, 600000];
 const ouvintes = new Set();
 let sincronizando = null;
+let repetir = false; // pedido de sincronização chegou durante outra (8.2.6)
+const SYNC_INTERVALO_VISIVEL_MS = 20000;
 let seqLocal = 0;
 
-function emitir() { ouvintes.forEach((f) => f()); }
+const ouvintesStatus = new Set(); // cabeçalho e tela de sincronização: querem saber também do início e do fim
+let mudouNaSync = false;
+/**
+ * Avisa as telas. dados=false: só mudou o estado (começou/terminou uma sincronização sem novidades); as telas
+ * de conteúdo não se redesenham, para não apagar o que a pessoa está preenchendo (8.2.6: sincroniza a cada 20 s).
+ */
+function emitir(dados = true) {
+  if (dados && sincronizando) mudouNaSync = true;
+  ouvintesStatus.forEach((f) => f());
+  if (dados) ouvintes.forEach((f) => f());
+}
 
 /** Desfaz as alterações otimistas de uma operação (estado anterior de cada registro tocado). */
 async function desfazerLocais(o, manterIds = new Set()) {
@@ -77,6 +89,8 @@ function avisar(texto) {
 
 export const sync = {
   ouvir(f) { ouvintes.add(f); return () => ouvintes.delete(f); },
+  /** Como ouvir, mas também no início e no fim de cada sincronização (indicadores de estado). */
+  ouvirStatus(f) { ouvintesStatus.add(f); return () => ouvintesStatus.delete(f); },
   get emAndamento() { return !!sincronizando; },
 
   /**
@@ -114,6 +128,8 @@ export const sync = {
     op.locais = local.locais;
     await db.put('fila', op);
     emitir();
+    // já sincronizando: roda de novo logo depois, para a operação nova não esperar o próximo ciclo (8.2.6)
+    if (sincronizando) repetir = true;
     if (conexao.online) sync.sincronizar().catch(() => {});
     return op;
   },
@@ -153,9 +169,14 @@ export const sync = {
   sincronizar({ forcar = false } = {}) {
     if (sincronizando) return sincronizando;
     sincronizando = (async () => {
-      emitir();
+      // espera um tique: sem isso, uma saída imediata (sem sessão, PIN a trocar, offline) terminaria antes de
+      // "sincronizando" receber a promessa e o app ficaria preso como "sincronizando" para sempre (8.2.6)
+      await null;
       try {
-        if (!auth.sessao || !navigator.onLine) return { enviado: 0 };
+        mudouNaSync = false;
+        emitir(false);
+        // PIN provisório: o servidor recusa a carga até a troca; não insiste (a tela do PIN não é redesenhada)
+        if (!auth.sessao || auth.sessao.pin_trocar || !navigator.onLine) return { enviado: 0 };
         await auth.renovarSeNecessario();
         const enviado = await sync.enviarFila(forcar);
         await sync.baixar();
@@ -170,10 +191,23 @@ export const sync = {
         throw e;
       } finally {
         sincronizando = null;
-        emitir();
+        const houve = mudouNaSync;
+        mudouNaSync = false;
+        emitir(houve);
+        if (repetir) { repetir = false; if (navigator.onLine) sync.sincronizar().catch(() => {}); }
       }
     })();
     return sincronizando;
+  },
+
+  /** Sincroniza com o estado atual (ex.: logo após o login): se já houver uma em andamento, espera e roda outra. */
+  async sincronizarAgora() {
+    if (sincronizando) {
+      repetir = true;
+      try { await sincronizando; } catch (e) { /* a próxima tenta de novo */ }
+      if (sincronizando) return sincronizando;
+    }
+    return sync.sincronizar();
   },
 
   /** Guarda uma foto/assinatura no aparelho para envio (antes das operações que a usam). */
@@ -300,21 +334,25 @@ export const sync = {
       pendentes.add(o.entidade + ':' + o.payload?.id);
       (o.locais || []).forEach((l) => pendentes.add(l.entidade + ':' + l.id));
     });
+    let recebeu = false;
     for (const ent of ENTIDADES) {
       const lista = r.entidades[ent];
       if (!lista) continue;
+      if (lista.length) recebeu = true;
       // não sobrescreve registros com alteração local ainda não enviada
       await db.putVarios(ent, lista.filter((x) => !pendentes.has(ent + ':' + x.id)));
       desde[ent] = r.servidor_agora;
     }
+    // carga completa e bem-sucedida: o servidor pula os módulos que não mudaram desde esta hora (8.2.6)
+    desde._geral = r.servidor_agora;
     // remove da cópia local obras que deixaram de ser autorizadas
     if (!auth.tem('obras.editar')) {
       const obras = await db.todos('OBRAS');
-      for (const o of obras) if (!r.obras_permitidas.includes(o.id)) await db.remover('OBRAS', o.id);
+      for (const o of obras) if (!r.obras_permitidas.includes(o.id)) { await db.remover('OBRAS', o.id); recebeu = true; }
     }
     await db.meta('desde', desde);
     if (auth.sessao) await auth.atualizar({ obras: r.obras_permitidas });
-    emitir();
+    emitir(recebeu);
   },
 
   /** Conflito: reaplica a alteração do usuário sobre a versão atual do servidor (nova operação, nova chave). */
@@ -353,6 +391,14 @@ export const sync = {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && navigator.onLine) sync.sincronizar().catch(() => {});
     });
-    setInterval(() => { if (navigator.onLine) sync.sincronizar().catch(() => {}); }, CONFIG.SYNC_INTERVALO_MS);
+    // 8.2.6: com a tela aberta, confere a cada 20 s (a consulta sem mudanças é leve); em segundo plano, no ciclo normal
+    let ultimo = Date.now();
+    setInterval(() => {
+      if (!navigator.onLine) return;
+      const visivel = document.visibilityState === 'visible';
+      if (!visivel && Date.now() - ultimo < CONFIG.SYNC_INTERVALO_MS) return;
+      ultimo = Date.now();
+      sync.sincronizar().catch(() => {});
+    }, SYNC_INTERVALO_VISIVEL_MS);
   }
 };

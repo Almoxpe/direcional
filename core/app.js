@@ -137,15 +137,20 @@ async function iniciar() {
   window.addEventListener('pin-trocar', () => navegar('/pin'));
   window.addEventListener('sync-aviso', (e) => toast(e.detail, 'info', 6000));
   const atualizar = () => desenharCabecalho();
-  sync.ouvir(atualizar);
+  sync.ouvirStatus(atualizar);
   conexao.ouvir(async (on) => {
     atualizar();
     toast(on ? 'Conexão restabelecida. Sincronizando…' : 'Você está offline. Os registros ficam guardados no aparelho.', on ? 'ok' : 'info');
   });
   // ao entrar/trocar de sessão: baixa os dados e redesenha
+  // (só quando a sessão muda de fato: as atualizações da própria sessão durante a sincronização não disparam outra)
+  let sessaoAtual = auth.sessao && !auth.sessao.pin_trocar ? auth.sessao.token : null;
   auth.ouvir(async (s) => {
-    if (s && !s.pin_trocar && navigator.onLine) {
-      try { await sync.sincronizar(); } catch (e) { /* offline ou erro já sinalizado */ }
+    const chave = s && !s.pin_trocar ? s.token : null;
+    if (chave === sessaoAtual) return;
+    sessaoAtual = chave;
+    if (chave && navigator.onLine) {
+      try { await sync.sincronizarAgora(); } catch (e) { /* offline ou erro já sinalizado */ }
     }
   });
 

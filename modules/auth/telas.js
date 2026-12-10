@@ -15,7 +15,7 @@ import { chamar } from '../../core/api.js';
  */
 async function carregarDados() {
   const temCopia = !!(await db.meta('desde'));
-  const p = sync.sincronizar().catch(() => { /* offline: segue com a cópia local */ });
+  const p = sync.sincronizarAgora().catch(() => { /* offline: segue com a cópia local */ });
   if (!temCopia) await p;
 }
 

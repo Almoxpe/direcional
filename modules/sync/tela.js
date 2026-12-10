@@ -95,6 +95,6 @@ export async function telaSync(raiz) {
 
   trocar(raiz, h('section', { class: 'conteudo' }, h('h1', { class: 'titulo-tela' }, 'Sincronização'), corpo));
   await desenhar();
-  const parar = [sync.ouvir(desenhar), conexao.ouvir(desenhar)];
+  const parar = [sync.ouvirStatus(desenhar), conexao.ouvir(desenhar)];
   return () => parar.forEach((f) => f());
 }

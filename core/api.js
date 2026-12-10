@@ -33,12 +33,16 @@ export async function dispositivoId() {
   return id;
 }
 
-export async function chamar(acao, dados = {}, { token } = {}) {
+// cargas e envios podem demorar mais (planilhas grandes, fila de gravações): não abortar aos 30 s (8.2.6)
+const TIMEOUT_LONGO = { 'dados.carregar': 120000, 'sync.enviar': 120000 };
+
+export async function chamar(acao, dados = {}, { token, timeout } = {}) {
   if (!navigator.onLine) throw new ErroApi('SEM_CONEXAO', 'Sem conexão com a internet.', null, true);
   const sessao = token === undefined ? await db.meta('sessao') : null;
   const corpo = { acao, dados, token: token ?? sessao?.token ?? null, dispositivo_id: await dispositivoId() };
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), CONFIG.TIMEOUT_MS);
+  const limite = timeout || Math.max(CONFIG.TIMEOUT_MS, TIMEOUT_LONGO[acao] || 0);
+  const timer = setTimeout(() => ctrl.abort(), limite);
   let resp;
   try {
     resp = await fetch(CONFIG.API_URL, {
