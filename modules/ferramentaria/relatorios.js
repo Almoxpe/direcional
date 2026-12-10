@@ -67,10 +67,26 @@ async function termos(area, obra) {
   const desenhar = async () => {
     let lista = [];
     try { lista = await chamar('ferr.termos.listar', { obra_id: obra.id === 'REGIONAL' ? '' : obra.id }); } catch (e) { return trocar(area, h('p', { class: 'msg-erro' }, e.message)); }
-    const baixar = async (id) => { try { const r = await chamar('ferr.termos.baixar', { id }); baixarBase64(r.base64, r.nome, r.mime); } catch (e) { toast(e.message, 'erro'); } };
+    const baixar = async (id, nomeArq) => { try { const r = await chamar('ferr.termos.baixar', { id }); baixarBase64(r.base64, nomeArq || r.nome, r.mime); } catch (e) { toast(e.message, 'erro'); } };
+    // imprimir direto no aplicativo (8.2.5): abre o PDF do colaborador e chama a impressão; o arquivo mantém o nome do funcionário
+    const imprimir = async (t) => {
+      try {
+        const r = await chamar('ferr.termos.baixar', { id: t.arquivo_id });
+        const bin = atob(r.base64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const url = URL.createObjectURL(new File([bytes], t.funcionario_nome + '.pdf', { type: 'application/pdf' }));
+        const fr = h('iframe', { class: 'iframe-impressao', title: t.funcionario_nome, src: url });
+        fr.addEventListener('load', () => {
+          try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { window.open(url, '_blank'); }
+          setTimeout(() => { fr.remove(); URL.revokeObjectURL(url); }, 60000);
+        });
+        document.body.append(fr);
+      } catch (e) { toast(e.message, 'erro'); }
+    };
     const ref = h('input', { type: 'date', value: hojeIso() });
     trocar(area,
-      h('p', {}, 'Toda sexta-feira às 7h o sistema gera os termos da semana anterior (sexta a quinta) e envia um e-mail por obra para o almoxarife e o gestor, com um arquivo .zip que tem um PDF por colaborador.'),
+      h('p', {}, 'Toda sexta-feira às 7h o sistema gera os termos da semana anterior (sexta a quinta), um PDF por colaborador com o nome do funcionário. Imprima direto daqui ou baixe o .zip.'),
       obra.id !== 'REGIONAL' ? h('div', { class: 'filtros' }, campo('Semana que termina antes de', ref), h('div', { class: 'filtros-botoes' },
         h('button', { class: 'btn btn-sec', 'data-teste': 'termos-gerar', onclick: async (ev) => {
           ev.target.disabled = true;
@@ -83,8 +99,10 @@ async function termos(area, obra) {
         } }, 'Gerar agora'))) : null,
       lista.length ? h('ul', { class: 'lista-cards' }, lista.map((g) => h('li', { class: 'item' },
         h('div', { class: 'item-principal' }, h('strong', {}, `${obras[g.obra_id] || ''} · ${dataHora(g.periodo_inicio).slice(0, 10)} a ${dataHora(g.periodo_fim).slice(0, 10)}`),
-          h('small', {}, `${g.termos.length} colaborador(es)` + (g.enviado_em ? ' · enviado ' + dataHora(g.enviado_em) + ' para ' + g.destinatarios : ' · não enviado por e-mail')),
-          h('details', {}, h('summary', {}, 'Ver colaboradores'), h('ul', { class: 'lista-simples' }, g.termos.map((t) => h('li', {}, h('button', { class: 'btn btn-link', onclick: () => baixar(t.arquivo_id) }, t.funcionario_nome + '.pdf')))))),
+          h('small', {}, `${g.termos.length} colaborador(es)` + (g.enviado_em ? ' · enviado por e-mail ' + dataHora(g.enviado_em) : '')),
+          h('details', {}, h('summary', {}, 'Ver colaboradores'), h('ul', { class: 'lista-simples' }, g.termos.map((t) => h('li', { class: 'termo-linha' },
+            h('button', { class: 'btn btn-link', onclick: () => baixar(t.arquivo_id, t.funcionario_nome + '.pdf') }, t.funcionario_nome + '.pdf'),
+            h('button', { class: 'btn btn-sec btn-peq', 'data-teste': 'termo-imprimir', onclick: () => imprimir(t) }, icone('relatorio'), 'Imprimir')))))),
         g.zip_arquivo_id ? h('button', { class: 'btn btn-pri', onclick: () => baixar(g.zip_arquivo_id) }, icone('download'), 'Baixar .zip') : null)))
         : vazio('Nenhum termo gerado ainda.', 'auditoria'));
   };

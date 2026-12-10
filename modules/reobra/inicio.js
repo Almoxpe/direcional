@@ -55,7 +55,7 @@ async function inicio(raiz, { obra, navegar }) {
     const acao = (rotulo, ic, destino, mostrar, cls = '', cont = 0) => (!mostrar ? null
       : h('a', { class: 'card-modulo card-acao ' + cls, href: '#' + destino, 'data-teste': 'acao-' + destino.split('/').pop() },
         icone(ic, 'ico ico-modulo'), h('strong', {}, rotulo, cont ? h('b', { class: 'contagem' }, String(cont)) : null)));
-    const tarefas = d.paraAprovar.filter((s) => d.pode('reobra.aprovar', s.obra_id)).length +
+    const tarefas = d.paraAprovar.filter((s) => d.podeDecidir(s)).length +
       d.paraTransferir.filter((s) => d.pode('reobra.transferir', s.obra_origem_id)).length +
       d.paraReceber.filter((s) => d.pode('reobra.receber', s.obra_id)).length;
     const ativas = d.minhasSobras.filter((s) => s.ativo && Number(s.qtd_disponivel) > 0);
@@ -64,13 +64,21 @@ async function inicio(raiz, { obra, navegar }) {
     const epVenc = epPend.filter(prazoVencido);
     const epValor = epObra.reduce((t, r) => t + Number(r.valor_bi || 0), 0);
     // catálogo regional = sobras disponíveis + todo o estoque parado das outras obras (sem contar duas vezes)
-    const epOutras = d.estoque.filter((r) => r.obra_id !== obra.id);
+    const epOutras = d.estoqueBi.filter((r) => r.obra_id !== obra.id);
     const ligadasCat = new Set(epOutras.map((r) => r.sobra_id).filter(Boolean));
     const catLigadas = d.catalogo.filter((s) => ligadasCat.has(s.id)).length;
     const catTotal = d.catalogo.length - catLigadas + epOutras.length;
+    // aviso no app: pedidos de estoque parado ainda não avaliado aguardando a aprovação do engenheiro desta obra (origem)
+    const origemPend = d.paraAprovar.filter((s) => s.status === 'AGUARDANDO_ORIGEM' && d.podeDecidir(s));
+    const agoraIso = new Date().toISOString();
+    const origemAtras = origemPend.filter((s) => s.prazo_origem && s.prazo_origem < agoraIso);
+    const avisos = origemPend.length ? [h('button', { class: 'aviso aviso-erro aviso-ep', 'data-teste': 'aviso-ep-aprovar', onclick: () => navegar('/reobra/solicitacoes/aprovar') },
+      icone('alerta'), h('span', {}, h('strong', {}, `${origemPend.length} pedido(s) do estoque parado desta obra aguardando sua aprovação. `),
+        origemAtras.length ? `${origemAtras.length} com prazo vencido.` : `Prazo de ${'2'} dias úteis para aprovar ou recusar.`))] : [];
     trocar(raiz, h('section', { class: 'conteudo' },
       h('div', { class: 'ferr-cab' }, h('a', { href: '#/menu', class: 'btn-link' }, icone('voltar'), 'Início'),
         h('h1', { class: 'titulo-tela' }, 'REOBRA', h('small', { class: 'titulo-obra' }, ' · ' + obra.codigo))),
+      avisos.length ? h('div', { class: 'avisos-ep' }, avisos) : null,
       h('div', { class: 'grade-modulos grade-acoes' },
         acao('Cadastrar sobra', 'mais', '/reobra/sobras/nova', !regional && d.pode('reobra.cadastrar'), 'card-destaque'),
         acao('Catálogo regional', 'busca', '/reobra/catalogo', true, regional || !d.pode('reobra.cadastrar') ? 'card-destaque' : ''),
@@ -84,7 +92,7 @@ async function inicio(raiz, { obra, navegar }) {
         d.estoqueTodos.length ? indicador('Estoque parado', epObra.length, moeda(epValor) + ' · ' + epPend.length + ' aguardando avaliação' + (epVenc.length ? ' (' + epVenc.length + ' com prazo vencido)' : ''),
           epVenc.length ? 'ind-erro' : (epPend.length ? 'ind-alerta' : ''), '/reobra/estoque', 'estoque') : null,
         regional ? null : indicador('Sobras da obra', ativas.length, d.minhasSobras.filter((s) => Number(s.qtd_reservada) > 0).length + ' com reserva', '', '/reobra/sobras', 'sobras'),
-        indicador('Para aprovar', d.paraAprovar.length, 'pedidos aguardando o engenheiro', d.paraAprovar.length ? 'ind-alerta' : '', '/reobra/solicitacoes/aprovar', 'aprovar'),
+        indicador('Para aprovar', d.paraAprovar.length, origemPend.length ? origemPend.length + ' do estoque parado (origem)' : 'pedidos aguardando o engenheiro', d.paraAprovar.length ? 'ind-alerta' : '', '/reobra/solicitacoes/aprovar', 'aprovar'),
         indicador('Para transferir', d.paraTransferir.length, d.atrasadasBuild.length ? d.atrasadasBuild.length + ' com prazo da BUILD vencido' : 'na BUILD',
           d.atrasadasBuild.length ? 'ind-erro' : (d.paraTransferir.length ? 'ind-alerta' : ''), '/reobra/solicitacoes/transferir', 'transferir'),
         indicador('Para receber', d.paraReceber.length, 'materiais a caminho', d.paraReceber.length ? 'ind-alerta' : '', '/reobra/solicitacoes/receber', 'receber'),

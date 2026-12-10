@@ -10,6 +10,7 @@ import { auth } from '../../core/auth.js';
 
 export const STATUS = {
   AGUARDANDO_APROVACAO: { nome: 'Aguardando aprovação', tipo: 'alerta' },
+  AGUARDANDO_ORIGEM: { nome: 'Aguardando aprovação da obra de origem', tipo: 'alerta' },
   APROVADA: { nome: 'Aprovada – aguardando BUILD', tipo: 'info' },
   REPROVADA: { nome: 'Reprovada', tipo: 'erro' },
   TRANSFERIDA: { nome: 'Transferida – aguardando recebimento', tipo: 'info' },
@@ -22,7 +23,7 @@ export const SIT_SOBRA = {
   ESGOTADA: { nome: 'Esgotada', tipo: 'neutro' },
   RETIRADA: { nome: 'Retirada do catálogo', tipo: 'neutro' }
 };
-export const ABERTAS = ['AGUARDANDO_APROVACAO', 'APROVADA', 'TRANSFERIDA'];
+export const ABERTAS = ['AGUARDANDO_APROVACAO', 'AGUARDANDO_ORIGEM', 'APROVADA', 'TRANSFERIDA'];
 
 export const seloStatus = (s) => selo(STATUS[s]?.nome || s, STATUS[s]?.tipo || 'neutro');
 export const seloSobra = (s) => { const k = situacaoSobra(s); return selo(SIT_SOBRA[k].nome, SIT_SOBRA[k].tipo); };
@@ -38,6 +39,7 @@ export function situacaoSobra(s) {
 
 /* ---------------- números ---------------- */
 export const arred = (n) => Math.round(Number(n) * 1000) / 1000;
+const n = (v) => Number(v) || 0;
 export const temValor = (v) => v !== '' && v !== null && v !== undefined && Number(v) > 0;
 const fmtN = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 });
 const fmtR = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -83,9 +85,23 @@ export async function dadosReobra(obraId) {
   const [obras, sobras, sols, itens, insumos, feriados, estoque] = await Promise.all(
     ['REOBRA_OBRAS', 'SOBRAS', 'SOLICITACOES_REOBRA', 'ITENS_REOBRA', 'INSUMOS', 'FERIADOS', 'ESTOQUE_PARADO'].map((t) => db.todos(t)));
   const d = { obraId, sobras, solicitacoes: sols, itens, insumos, feriados };
-  d.estoque = estoque.filter((r) => r.ativo !== false && r.presente !== false);
   d.estoqueTodos = estoque;
   d.obrasR = Object.fromEntries(obras.map((o) => [o.id, o]));
+  // 8.2.5: a sobra cadastrada na REOBRA (fora da planilha do BI) também conta no Estoque parado,
+  // para o Estoque parado e o Catálogo regional mostrarem o mesmo quantitativo
+  const ligadas = new Set(estoque.map((r) => r.sobra_id).filter(Boolean));
+  const manuais = sobras.filter((s) => s.ativo && !ligadas.has(s.id) && n(s.qtd_disponivel) + n(s.qtd_reservada) > 0 && d.obrasR[s.obra_id]?.ativo !== false)
+    .map((s) => {
+      const q = arred(n(s.qtd_disponivel) + n(s.qtd_reservada));
+      const vu = n(s.valor_medio);
+      return { id: 'sobra:' + s.id, _sobraManual: true, obra_id: s.obra_id, codigo_insumo: s.codigo_insumo || '', descricao: s.descricao, unidade: s.unidade,
+        qtd_bi: q, valor_bi: Math.round(q * vu * 100) / 100, valor_unit: vu, data_entrada: String(s.data_cadastro || s.criado_em || '').slice(0, 10),
+        presente: true, avaliacao: 'SOBRA_TOTAL', qtd_sobra: q, sobra_id: s.id, avaliado_por_nome: s.responsavel_nome || '', avaliado_em: s.data_cadastro || s.criado_em || '',
+        prazo_avaliacao: '', interesses: null, aviso: '' };
+    });
+  d.estoque = estoque.filter((r) => r.ativo !== false && r.presente !== false).concat(manuais);
+  /** Só os itens da planilha do BI (sem as sobras cadastradas). */
+  d.estoqueBi = d.estoque.filter((r) => !r._sobraManual);
   d.obra = (id) => d.obrasR[id] || null;
   d.codObra = (id) => d.obrasR[id]?.codigo || '—';
   d.sobra = (id) => sobras.find((s) => s.id === id);
@@ -99,16 +115,19 @@ export async function dadosReobra(obraId) {
   const daObra = (s) => d.regional || s.obra_id === obraId || s.obra_origem_id === obraId;
   d.minhasSols = sols.filter(daObra).sort((a, b) => ((a.criado_local_em || a.criado_em || '') < (b.criado_local_em || b.criado_em || '') ? 1 : -1));
   if (!d.regional) {
-    d.paraAprovar = d.minhasSols.filter((s) => s.obra_id === obraId && s.status === 'AGUARDANDO_APROVACAO');
+    // para aprovar: pedidos desta obra (engenheiro da obra que pede) e pedidos de estoque parado ainda não avaliado desta obra (engenheiro da origem)
+    d.paraAprovar = d.minhasSols.filter((s) => (s.obra_id === obraId && s.status === 'AGUARDANDO_APROVACAO') || (s.obra_origem_id === obraId && s.status === 'AGUARDANDO_ORIGEM'));
     d.paraTransferir = d.minhasSols.filter((s) => s.obra_origem_id === obraId && s.status === 'APROVADA');
     d.paraReceber = d.minhasSols.filter((s) => s.obra_id === obraId && s.status === 'TRANSFERIDA');
     d.enviadas = d.minhasSols.filter((s) => s.obra_id === obraId && ABERTAS.includes(s.status));
   } else {
-    d.paraAprovar = d.minhasSols.filter((s) => s.status === 'AGUARDANDO_APROVACAO');
+    d.paraAprovar = d.minhasSols.filter((s) => ['AGUARDANDO_APROVACAO', 'AGUARDANDO_ORIGEM'].includes(s.status));
     d.paraTransferir = d.minhasSols.filter((s) => s.status === 'APROVADA');
     d.paraReceber = d.minhasSols.filter((s) => s.status === 'TRANSFERIDA');
     d.enviadas = [];
   }
+  /** Quem decide o pedido que está aguardando aprovação (engenheiro da obra que pediu ou, no estoque parado, da origem). */
+  d.podeDecidir = (s) => (s.status === 'AGUARDANDO_ORIGEM' ? d.pode('reobra.estoque.avaliar', s.obra_origem_id) : d.pode('reobra.aprovar', s.obra_id));
   const agora = new Date().toISOString();
   d.atrasadasBuild = d.paraTransferir.filter((s) => s.prazo_build && s.prazo_build < agora);
   return d;
@@ -163,6 +182,9 @@ export async function calcularPrazoBuild(inicio, obraOrigemId, d) {
 
 /** Situação do prazo da BUILD para exibir. */
 export function situacaoPrazo(s) {
+  if (s.status === 'AGUARDANDO_ORIGEM' && s.prazo_origem) {
+    return s.prazo_origem < new Date().toISOString() ? selo('Aprovação da origem atrasada', 'erro') : selo('Aprovar até ' + dataHora(s.prazo_origem), 'alerta');
+  }
   if (s.status === 'APROVADA' && s.prazo_build) {
     const agora = new Date();
     if (s.prazo_build < agora.toISOString()) return selo('BUILD atrasada', 'erro');
@@ -264,6 +286,13 @@ export function diasParado(r) {
   return Number(r.dias_parado) || 0;
 }
 export const faixaDe = (dias) => FAIXAS.find((f) => dias >= f.min && dias <= f.max) || FAIXAS[0];
+/** Texto do prazo para o engenheiro responder a um interesse (2 dias úteis; sem resposta, libera sozinho). */
+export function textoPrazoInteresse(r) {
+  if ((r.avaliacao || 'PENDENTE') !== 'PENDENTE' || !r.prazo_interesse) return '';
+  return r.prazo_interesse < new Date().toISOString() ? 'Prazo para responder vencido: será liberado automaticamente'
+    : 'Responder até ' + new Date(r.prazo_interesse).toLocaleString('pt-BR', { timeZone: 'America/Recife', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) +
+      '; sem resposta, é liberado para transferência';
+}
 export const prazoVencido = (r) => (r.avaliacao || 'PENDENTE') === 'PENDENTE' && !!r.prazo_avaliacao && r.prazo_avaliacao < new Date().toISOString();
 /** Sobra ligada ao item (para o botão Solicitar transferência).
  *  Todo item fica disponível para transferência, salvo o que o engenheiro marcar "vai utilizar". */
@@ -272,6 +301,7 @@ export function sobraDoItem(d, r) {
   return d.sobra(r.sobra_id) || null;
 }
 export function seloAvaliacao(r, d) {
+  if (r._sobraManual) return selo('Sobra cadastrada: ' + fmtQtd(r.qtd_sobra, r.unidade), 'ok');
   const a = r.avaliacao || 'PENDENTE';
   if (a === 'UTILIZAR') return selo('Será utilizado pela obra ' + (d ? d.codObra(r.obra_id) : ''), 'info');
   if (a === 'PENDENTE') return prazoVencido(r) ? selo('Prazo para avaliar vencido', 'erro') : selo('Ainda não avaliado', 'alerta');

@@ -33,7 +33,7 @@ export async function telaSolicitacoes(raiz, { obra, params }) {
       historico: d.minhasSols.filter((s) => !ABERTAS.includes(s.status))
     };
     const abas = ABAS.filter(([id]) => !(d.regional && id === 'enviadas'));
-    if (!aba) aba = (['aprovar', 'transferir', 'receber'].find((k) => listas[k].length && d.pode(k === 'aprovar' ? 'reobra.aprovar' : k === 'transferir' ? 'reobra.transferir' : 'reobra.receber'))) || (d.regional ? 'aprovar' : 'enviadas');
+    if (!aba) aba = (['aprovar', 'transferir', 'receber'].find((k) => listas[k].length && (k === 'aprovar' ? listas[k].some((s) => d.podeDecidir(s)) : d.pode(k === 'transferir' ? 'reobra.transferir' : 'reobra.receber')))) || (d.regional ? 'aprovar' : 'enviadas');
     trocar(nav, abas.map(([id, n, ic]) => h('button', { class: 'aba' + (aba === id ? ' aba-ativa' : ''), 'data-teste': 'aba-' + id, onclick: () => { aba = id; pagina = 1; desenhar(); } },
       icone(ic), h('span', {}, n), id !== 'historico' && listas[id].length ? h('b', { class: 'contagem' }, String(listas[id].length)) : null)));
     const t = normalizar(busca.value);
@@ -43,7 +43,7 @@ export async function telaSolicitacoes(raiz, { obra, params }) {
     const pg = paginar(f, pagina, 30);
     const dica = {
       enviadas: 'Pedidos feitos por esta obra que ainda não terminaram.',
-      aprovar: 'Pedidos desta obra aguardando a decisão do engenheiro. O saldo já está reservado na obra de origem.',
+      aprovar: 'Pedidos desta obra aguardando a decisão do engenheiro e pedidos de outras obras pelo estoque parado desta obra ainda não avaliado (a obra de origem aprova em até 2 dias úteis). O saldo já está reservado.',
       transferir: 'Pedidos aprovados de outras obras: faça a transferência na BUILD e informe o ID do formulário.',
       receber: 'Materiais transferidos na BUILD para esta obra: confira e registre o que chegou.',
       historico: 'Pedidos encerrados (recebidos, reprovados ou cancelados) dos últimos 60 dias no aparelho.'
@@ -66,7 +66,7 @@ function cartao(d, s) {
       h('strong', {}, numeroDe(s), ' · ', d.codObra(s.obra_origem_id), ' → ', d.codObra(s.obra_id)),
       h('span', {}, itens.slice(0, 3).map((i) => `${i.descricao} (${fmtQtd(i.qtd_solicitada, i.unidade)})`).join(', ') + (itens.length > 3 ? ` e mais ${itens.length - 3}` : '')),
       h('small', {}, [dataHora(s.criado_local_em || s.criado_em), s.solicitante_nome, temValor(s.valor_total) ? moeda(s.valor_total) : '',
-        s.status === 'APROVADA' && s.prazo_build ? 'BUILD até ' + dataHora(s.prazo_build) : '', s.build_id ? 'ID BUILD ' + s.build_id : ''].filter(Boolean).join(' · '))),
+        s.status === 'APROVADA' && s.prazo_build ? 'BUILD até ' + dataHora(s.prazo_build) : '', s.status === 'AGUARDANDO_ORIGEM' && s.prazo_origem ? 'aprovação da origem até ' + dataHora(s.prazo_origem) : '', s.build_id ? 'ID BUILD ' + s.build_id : ''].filter(Boolean).join(' · '))),
     h('div', { class: 'item-selos' }, seloStatus(s.status), situacaoPrazo(s), s.divergencia ? selo('Com divergência', 'alerta') : null, pendente(s))));
 }
 
@@ -86,6 +86,10 @@ export async function telaSolicitacao(raiz, { obra, params }) {
       acoes.push(h('button', { class: 'btn btn-sec', 'data-teste': 'reprovar', onclick: () => decidir(obra, s, false, desenhar) }, 'Reprovar'),
         h('button', { class: 'btn btn-pri', 'data-teste': 'aprovar', onclick: () => decidir(obra, s, true, desenhar) }, icone('ok'), 'Aprovar'));
     }
+    if (s.status === 'AGUARDANDO_ORIGEM' && ehOrigem && d.pode('reobra.estoque.avaliar', s.obra_origem_id)) {
+      acoes.push(h('button', { class: 'btn btn-sec', 'data-teste': 'recusar-origem', onclick: () => decidirOrigem(obra, s, false, desenhar) }, 'Recusar'),
+        h('button', { class: 'btn btn-pri', 'data-teste': 'aprovar-origem', onclick: () => decidirOrigem(obra, s, true, desenhar) }, icone('ok'), 'Aprovar'));
+    }
     if (s.status === 'APROVADA' && ehOrigem && d.pode('reobra.transferir', s.obra_origem_id)) {
       acoes.push(h('button', { class: 'btn btn-pri', 'data-teste': 'informar-build', onclick: () => informarBuild(obra, s, d, desenhar) }, icone('caminhao'), 'Informar ID da BUILD'));
     }
@@ -93,7 +97,7 @@ export async function telaSolicitacao(raiz, { obra, params }) {
       acoes.push(h('button', { class: 'btn btn-pri', 'data-teste': 'receber-reobra', onclick: () => receber(obra, s, itens, desenhar) }, icone('devolver'), 'Registrar recebimento'));
     }
     const meu = s.solicitante_id === auth.usuario?.id;
-    const podeCancelar = ['AGUARDANDO_APROVACAO', 'APROVADA'].includes(s.status) && (
+    const podeCancelar = ['AGUARDANDO_APROVACAO', 'AGUARDANDO_ORIGEM', 'APROVADA'].includes(s.status) && (
       (meu && ehDestino && d.pode('reobra.solicitar', s.obra_id)) ||
       (ehDestino && (d.pode('reobra.aprovar', s.obra_id) || d.pode('reobra.gerir', s.obra_id))) ||
       (ehOrigem && d.pode('reobra.gerir', s.obra_origem_id)));
@@ -106,12 +110,15 @@ export async function telaSolicitacao(raiz, { obra, params }) {
         '#/reobra/solicitacoes', 'Solicitações'),
       acoes.length ? h('div', { class: 'barra-botoes barra-acoes' }, acoes) : null,
       s.status === 'APROVADA' && ehOrigem ? h('p', { class: 'aviso' }, icone('relogio'), 'Transferir na BUILD até ' + dataHora(s.prazo_build) + '.') : null,
+      s.status === 'AGUARDANDO_ORIGEM' ? h('p', { class: 'aviso' }, icone('relogio'), (ehOrigem ? 'Material do estoque parado desta obra ainda não avaliado: aprove ou recuse até ' : 'Aguardando a aprovação do engenheiro da obra de origem até ') +
+        dataHora(s.prazo_origem) + '.') : null,
       ficha([
         ['Obra de origem', nomeObra(origem, s.obra_origem_id)], ['Obra solicitante (destino)', nomeObra(destino, s.obra_id)],
         ['Pedido', [dataHora(s.criado_local_em || s.criado_em), s.solicitante_nome].filter(Boolean).join(' · ')],
         ['Observação', s.observacao],
         ['Aprovação', s.aprovado_em && s.status !== 'REPROVADA' ? `${s.aprovador_nome || ''} em ${dataHora(s.aprovado_em)}` + (s.auto_aprovada ? ' (automática: pedido do engenheiro)' : '') : ''],
-        ['Reprovação', s.status === 'REPROVADA' ? `${s.aprovador_nome || ''} em ${dataHora(s.aprovado_em)} · ${s.motivo_reprovacao}` : ''],
+        ['Aprovação da obra de origem', s.origem_aprovado_em && s.status !== 'REPROVADA' ? `${s.origem_aprovador_nome || ''} em ${dataHora(s.origem_aprovado_em)}` : (s.precisa_origem && s.prazo_origem ? 'Prazo até ' + dataHora(s.prazo_origem) : '')],
+        ['Reprovação', s.status === 'REPROVADA' ? `${s.origem_aprovado_em ? s.origem_aprovador_nome || '' : s.aprovador_nome || ''} em ${dataHora(s.origem_aprovado_em || s.aprovado_em)} · ${s.motivo_reprovacao}` : ''],
         ['Prazo da BUILD', s.prazo_build ? dataHora(s.prazo_build) : ''],
         ['ID da BUILD', s.build_id],
         ['Transferência', s.transferido_em ? `${s.transferido_por_nome || ''} em ${dataHora(s.transferido_em)}` : ''],
@@ -166,6 +173,18 @@ async function decidir(obra, s, aprovar, voltar) {
   if (!v) return;
   await sync.enfileirar('reobra.decidir', { id: s.id, aprovar, motivo: v.m, _nome: nome() }, { obra_id: obra.id, versao_base: s.versao ?? null,
     descricao: (aprovar ? 'Aprovação ' : 'Reprovação ') + numeroDe(s) });
+  toast(mensagemFila(), 'ok'); voltar();
+}
+
+async function decidirOrigem(obra, s, aprovar, voltar) {
+  const t = h('textarea', { rows: 2, maxlength: 500, 'data-teste': 'decisao-motivo', placeholder: aprovar ? 'Opcional' : 'Ex.: a obra vai utilizar o material' });
+  const v = await modal(aprovar ? 'Aprovar ' + numeroDe(s) : 'Recusar ' + numeroDe(s), h('div', { class: 'form' },
+    h('p', {}, aprovar ? 'Depois de aprovar, faça a transferência na BUILD dentro do prazo de horas úteis.' : 'O saldo reservado volta para o estoque parado desta obra.'),
+    campo(aprovar ? 'Observação' : 'Motivo da recusa *', t)),
+  [{ texto: 'Cancelar', valor: null }, { texto: aprovar ? 'Aprovar' : 'Recusar', classe: aprovar ? 'btn-pri' : 'btn-perigo', fn: (f) => (!aprovar && !t.value.trim() ? toast('Informe o motivo.', 'erro') : f({ m: t.value.trim() })) }]);
+  if (!v) return;
+  await sync.enfileirar('reobra.decidirOrigem', { id: s.id, aprovar, motivo: v.m, _nome: nome() }, { obra_id: obra.id, versao_base: s.versao ?? null,
+    descricao: (aprovar ? 'Aprovação (origem) ' : 'Recusa (origem) ') + numeroDe(s) });
   toast(mensagemFila(), 'ok'); voltar();
 }
 

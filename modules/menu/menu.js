@@ -124,11 +124,16 @@ export async function telaMenu(raiz, { navegar }) {
     disponivel ? null : h('span', { class: 'selo-breve' }, `Em breve · Fase ${m.fase}`));
   });
 
+  // avisos no aplicativo (8.2.5: no lugar dos e-mails de alerta), carregados depois de desenhar o menu
+  const avisos = h('div', { class: 'avisos-menu', 'data-teste': 'avisos-menu' });
   trocar(raiz, h('section', { class: 'conteudo' },
     h('h1', { class: 'titulo-tela' }, `Olá, ${(auth.usuario?.nome || '').split(' ')[0] || 'bem-vindo'}`),
     indicadores,
+    avisos,
     h('h2', { class: 'subtitulo titulo-modulos' }, 'Módulos'),
     modulos.length ? h('div', { class: 'grade-modulos grade-menu' }, cards) : vazio('Carregando módulos… conecte-se à internet na primeira vez.', 'modulos')));
+
+  carregarAvisos(avisos, obra, navegar);
 
   // redesenha quando uma sincronização termina e mudou algo visível (ex.: primeira carga de dados)
   const assinatura = (mods, cont, ult) => JSON.stringify([mods.map((m) => [m.id, m.ativo, m.disponivel]), cont.aguardando, cont.CONFLITO + cont.ERRO, ult]);
@@ -138,4 +143,33 @@ export async function telaMenu(raiz, { navegar }) {
     const mods = (await db.todos('MODULOS')).filter((m) => m.ativo).sort((a, b) => a.ordem - b.ordem);
     if (assinatura(mods, await sync.contadores(), await db.meta('ultima_sync')) !== atual) navegar('/menu');
   });
+}
+
+/** Avisos do aplicativo: o que está atrasado ou esperando ação nesta obra (mesma regra do "Atenção agora" do Painel). */
+async function carregarAvisos(caixa, obra, navegar) {
+  try {
+    const { coletar, atencao, MODULOS_PAINEL } = await import('../painel/coleta.js');
+    const C = await coletar(obra.id, true);
+    const A = atencao(C);
+    if (!caixa.isConnected) return;
+    if (!A.length) return trocar(caixa);
+    const codigo = (id) => C.todas.find((o) => o.id === id)?.codigo || '';
+    const varias = obra.id === 'REGIONAL';
+    trocar(caixa, h('h2', { class: 'subtitulo' }, icone('alerta'), ` Avisos (${A.length})`),
+      h('ul', { class: 'lista-atencao' }, A.slice(0, 8).map((x) => h('li', {},
+        h('button', { class: 'item-atencao atencao-' + x.nivel, 'data-teste': 'aviso-menu', onclick: async () => {
+          if (x.obra_id && x.obra_id !== obra.id) {
+            await db.meta('obra_ativa', x.obra_id);
+            toast('Obra ativa trocada para ' + codigo(x.obra_id) + '.', 'info');
+          }
+          navegar(x.destino);
+        } },
+        h('span', { class: 'atencao-marca' }, x.nivel === 'erro' ? 'Atrasado' : 'Atenção'),
+        varias ? h('strong', { class: 'atencao-obra' }, codigo(x.obra_id)) : null,
+        h('span', { class: 'atencao-texto' }, x.texto),
+        h('span', { class: 'atencao-modulo' }, MODULOS_PAINEL[x.modulo]?.nome || x.modulo))))),
+      A.length > 8 ? h('p', { class: 'ajuda' }, `E mais ${A.length - 8} aviso(s). Abra cada módulo para ver tudo.`) : null);
+  } catch (e) {
+    console.warn('Avisos do menu:', e);
+  }
 }

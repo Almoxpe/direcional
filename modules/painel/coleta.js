@@ -46,12 +46,13 @@ export function podePainel(obrasP, perm, obraId) {
 }
 
 /** Obras que a pessoa vê no Painel ('REGIONAL' = todas as dela). */
-export async function obrasDoPainel(obraId) {
+export async function obrasDoPainel(obraId, avisos = false) {
   const lista = await db.todos('PAINEL_OBRAS');
   const obrasP = Object.fromEntries(lista.map((o) => [o.id, o]));
   const permitidas = auth.sessao?.obras || [];
   const todas = (await db.todos('OBRAS')).filter((o) => o.ativo !== false && permitidas.includes(o.id)).sort((a, b) => a.codigo.localeCompare(b.codigo));
-  const veem = todas.filter((o) => podePainel(obrasP, 'painel.ver', o.id));
+  // avisos do menu (8.2.5): valem para qualquer usuário, mesmo sem acesso ao Painel
+  const veem = avisos ? todas : todas.filter((o) => podePainel(obrasP, 'painel.ver', o.id));
   return { obrasP, todas: veem, escopo: obraId === 'REGIONAL' ? veem : veem.filter((o) => o.id === obraId) };
 }
 
@@ -68,8 +69,8 @@ const vazioD = () => ({ maquinas: [], valoresLoc: [], paradas: [], custosMaq: []
  * Carrega tudo o que o Painel precisa para a obra escolhida (ou 'REGIONAL').
  * Devolve { obras, mods, D, m (dados de cada módulo), podeCusto(obraId), podeMod(codigo, obraId), fotos, alertaTeto }.
  */
-export async function coletar(obraId) {
-  const { obrasP, todas, escopo } = await obrasDoPainel(obraId);
+export async function coletar(obraId, avisos = false) {
+  const { obrasP, todas, escopo } = await obrasDoPainel(obraId, avisos);
   const mods = await modulosVisiveis();
   const alvo = obraId === 'REGIONAL' ? 'REGIONAL' : obraId;
   const m = {};
@@ -157,11 +158,22 @@ export function atencao(C) {
     const abertas = r.solicitacoes.filter((s) => s.ativo !== false);
     const aprovar = porObra(abertas.filter((s) => s.status === 'AGUARDANDO_APROVACAO'));
     const build = porObra(abertas.filter((s) => s.status === 'APROVADA' && s.prazo_build && s.prazo_build < agoraIso), 'obra_origem_id');
+    // 8.2.5: avisos no aplicativo no lugar dos e-mails
+    const buildNoPrazo = porObra(abertas.filter((s) => s.status === 'APROVADA' && !(s.prazo_build && s.prazo_build < agoraIso)), 'obra_origem_id');
+    const origemAtras = porObra(abertas.filter((s) => s.status === 'AGUARDANDO_ORIGEM' && s.prazo_origem && s.prazo_origem < agoraIso), 'obra_origem_id');
+    const origemPrazo = porObra(abertas.filter((s) => s.status === 'AGUARDANDO_ORIGEM' && !(s.prazo_origem && s.prazo_origem < agoraIso)), 'obra_origem_id');
+    const seteDias = new Date(Date.now() - 7 * 86400000).toISOString();
+    const quandoFim = (s) => (s.status === 'CANCELADA' ? s.cancelado_em : s.origem_aprovado_em || s.aprovado_em) || '';
+    const recusadas = porObra(abertas.filter((s) => ['REPROVADA', 'CANCELADA'].includes(s.status) && quandoFim(s) >= seteDias));
     const receber = porObra(abertas.filter((s) => s.status === 'TRANSFERIDA'));
     const epVenc = porObra((r.estoque || []).filter((x) => (x.avaliacao || 'PENDENTE') === 'PENDENTE' && x.prazo_avaliacao && x.prazo_avaliacao < agoraIso));
     obras.forEach((o) => {
       add('REOBRA', o, 'erro', build[o], '1 transferência com prazo da BUILD vencido', '{n} transferências com prazo da BUILD vencido', '/reobra/solicitacoes/transferir');
       add('REOBRA', o, 'alerta', aprovar[o], '1 solicitação aguardando o engenheiro', '{n} solicitações aguardando o engenheiro', '/reobra/solicitacoes/aprovar');
+      add('REOBRA', o, 'erro', origemAtras[o], '1 pedido do estoque parado com prazo de aprovação vencido', '{n} pedidos do estoque parado com prazo de aprovação vencido', '/reobra/solicitacoes/aprovar');
+      add('REOBRA', o, 'alerta', origemPrazo[o], '1 pedido do estoque parado aguardando sua aprovação (2 dias úteis)', '{n} pedidos do estoque parado aguardando sua aprovação (2 dias úteis)', '/reobra/solicitacoes/aprovar');
+      add('REOBRA', o, 'alerta', buildNoPrazo[o], '1 pedido aprovado para transferir na BUILD', '{n} pedidos aprovados para transferir na BUILD', '/reobra/solicitacoes/transferir');
+      add('REOBRA', o, 'alerta', recusadas[o], '1 pedido reprovado ou cancelado nos últimos 7 dias', '{n} pedidos reprovados ou cancelados nos últimos 7 dias', '/reobra/solicitacoes/historico');
       add('REOBRA', o, 'alerta', receber[o], '1 recebimento de material pendente', '{n} recebimentos de material pendentes', '/reobra/solicitacoes/receber');
       add('REOBRA', o, 'erro', epVenc[o], '1 item do estoque parado com prazo de avaliação vencido', '{n} itens do estoque parado com prazo de avaliação vencido', '/reobra/estoque');
     });

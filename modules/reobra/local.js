@@ -9,7 +9,7 @@ import { arred, calcularPrazoBuild } from './comum.js';
 
 const TIPOS = {
   'reobra.sobra.salvar': 'SOBRAS', 'reobra.sobra.ajustar': 'SOBRAS', 'reobra.sobra.retirar': 'SOBRAS',
-  'reobra.solicitar': 'SOLICITACOES_REOBRA', 'reobra.decidir': 'SOLICITACOES_REOBRA', 'reobra.build.informar': 'SOLICITACOES_REOBRA',
+  'reobra.solicitar': 'SOLICITACOES_REOBRA', 'reobra.decidir': 'SOLICITACOES_REOBRA', 'reobra.decidirOrigem': 'SOLICITACOES_REOBRA', 'reobra.build.informar': 'SOLICITACOES_REOBRA',
   'reobra.receber': 'SOLICITACOES_REOBRA', 'reobra.cancelar': 'SOLICITACOES_REOBRA',
   'reobra.insumo.salvar': 'INSUMOS', 'reobra.feriado.salvar': 'FERIADOS',
   'reobra.estoque.avaliar': 'ESTOQUE_PARADO', 'reobra.estoque.interesse': 'ESTOQUE_PARADO'
@@ -52,7 +52,10 @@ registrarAplicador('reobra.sobra.retirar', async (op, L) => {
 registrarAplicador('reobra.solicitar', async (op, L) => {
   const p = op.payload;
   const auto = !!p._auto_local;
+  const pendentes = new Set((await db.todos('ESTOQUE_PARADO')).filter((r) => r.sobra_id && r.presente !== false && (r.avaliacao || 'PENDENTE') === 'PENDENTE').map((r) => r.sobra_id));
   for (const sol of p.solicitacoes) {
+    const precisa = sol.itens.some((it) => pendentes.has(it.sobra_id));
+    const origem = auto && precisa;
     let valor = 0;
     for (const it of sol.itens) {
       const s = await L.get('SOBRAS', it.sobra_id);
@@ -66,10 +69,10 @@ registrarAplicador('reobra.solicitar', async (op, L) => {
     const quando = new Date(op.criado_local_em);
     await L.put('SOLICITACOES_REOBRA', {
       id: sol.id, obra_id: op.obra_id, numero: '', grupo_id: p.grupo_id, obra_origem_id: sol.obra_origem_id, solicitante_id: op.usuario_id,
-      solicitante_nome: p._solicitante_nome || '', status: auto ? 'APROVADA' : 'AGUARDANDO_APROVACAO', qtd_itens: sol.itens.length,
+      solicitante_nome: p._solicitante_nome || '', status: origem ? 'AGUARDANDO_ORIGEM' : auto ? 'APROVADA' : 'AGUARDANDO_APROVACAO', qtd_itens: sol.itens.length, precisa_origem: precisa,
       valor_total: Math.round(valor * 100) / 100, observacao: p.observacao || '', auto_aprovada: auto,
       aprovado_em: auto ? op.criado_local_em : '', aprovador_nome: auto ? p._solicitante_nome || '' : '',
-      prazo_build: auto ? await calcularPrazoBuild(quando, sol.obra_origem_id) : '', criado_em: op.criado_local_em, criado_local_em: op.criado_local_em
+      prazo_build: auto && !origem ? await calcularPrazoBuild(quando, sol.obra_origem_id) : '', criado_em: op.criado_local_em, criado_local_em: op.criado_local_em
     });
   }
 });
@@ -91,12 +94,28 @@ registrarAplicador('reobra.decidir', async (op, L) => {
   const p = op.payload;
   const sol = await L.get('SOLICITACOES_REOBRA', p.id);
   if (!sol) return;
-  if (p.aprovar) {
+  if (p.aprovar && sol.precisa_origem) {
+    await L.put('SOLICITACOES_REOBRA', { id: sol.id, status: 'AGUARDANDO_ORIGEM', aprovado_em: op.criado_local_em, aprovador_nome: p._nome || '' });
+  } else if (p.aprovar) {
     await L.put('SOLICITACOES_REOBRA', { id: sol.id, status: 'APROVADA', aprovado_em: op.criado_local_em, aprovador_nome: p._nome || '',
       prazo_build: await calcularPrazoBuild(new Date(op.criado_local_em), sol.obra_origem_id) });
   } else {
     await liberar(L, sol.id);
     await L.put('SOLICITACOES_REOBRA', { id: sol.id, status: 'REPROVADA', aprovado_em: op.criado_local_em, aprovador_nome: p._nome || '', motivo_reprovacao: p.motivo });
+  }
+});
+
+registrarAplicador('reobra.decidirOrigem', async (op, L) => {
+  const p = op.payload;
+  const sol = await L.get('SOLICITACOES_REOBRA', p.id);
+  if (!sol) return;
+  if (p.aprovar) {
+    await L.put('SOLICITACOES_REOBRA', { id: sol.id, status: 'APROVADA', origem_aprovado_em: op.criado_local_em, origem_aprovador_nome: p._nome || '',
+      prazo_build: await calcularPrazoBuild(new Date(op.criado_local_em), sol.obra_origem_id) });
+  } else {
+    await liberar(L, sol.id);
+    await L.put('SOLICITACOES_REOBRA', { id: sol.id, status: 'REPROVADA', origem_aprovado_em: op.criado_local_em, origem_aprovador_nome: p._nome || '',
+      motivo_reprovacao: 'Recusada pela obra de origem: ' + p.motivo });
   }
 });
 

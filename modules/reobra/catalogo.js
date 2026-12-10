@@ -7,7 +7,7 @@ import { sync } from '../../core/sync.js';
 import { auth } from '../../core/auth.js';
 import {
   dadosReobra, cabecalhoReobra, rotulo, pendente, fmtQtd, moeda, temValor, lerQtd, carrinho, salvarCarrinho, mensagemFila, dataCurta, galeria,
-  diasParado, faixaDe, sobraDoItem, seloAvaliacao
+  diasParado, faixaDe, sobraDoItem, seloAvaliacao, textoPrazoInteresse
 } from './comum.js';
 import { adicionarAoPedido } from './sobras.js';
 
@@ -29,7 +29,7 @@ export async function telaCatalogo(raiz, { obra, navegar }) {
     const c = d.regional ? { itens: [] } : await carrinho(obra.id);
     const noPedido = new Set(c.itens.map((i) => i.sobra_id));
     // o catálogo junta as sobras disponíveis e todo o estoque parado (planilha do BI) das outras obras
-    const estoque = d.estoque.filter((r) => r.obra_id !== obra.id && d.obrasR[r.obra_id]?.ativo !== false);
+    const estoque = d.estoqueBi.filter((r) => r.obra_id !== obra.id && d.obrasR[r.obra_id]?.ativo !== false);
     const ligadas = new Set(estoque.map((r) => r.sobra_id).filter(Boolean));
     const vd = (s) => (temValor(s.valor_medio) ? Number(s.valor_medio) * Number(s.qtd_disponivel) : 0);
     const entradas = [
@@ -96,15 +96,9 @@ export async function telaCatalogo(raiz, { obra, navegar }) {
             : `${fmtQtd(r.qtd_bi, r.unidade)} parado no estoque · obra ${o?.codigo || '—'}`),
           h('small', {}, [moeda(r.valor_bi) + ' parado', dias + ' dias parado',
             e.estado !== 'PENDENTE' && r.avaliado_por_nome ? 'avaliado por ' + r.avaliado_por_nome + ' em ' + dataCurta(r.avaliado_em) : ''].filter(Boolean).join(' · ')),
-          interesses.length ? h('small', { class: 'ep-interesse' }, 'Interesse: ' + interesses.map((x) => 'obra ' + d.codObra(x.obra_id)).join(', ')) : null),
+          e.s && e.estado === 'PENDENTE' ? h('small', { class: 'ajuda' }, 'Ainda não avaliado: o pedido vai para a aprovação do engenheiro da obra de origem (até 2 dias úteis).') : null),
         h('div', { class: 'item-selos' }, selo('Estoque parado', 'neutro'), h('span', { class: 'selo ' + fx.cls }, fx.nome), seloAvaliacao(r, d), pendente(r)),
-        e.s ? botaoPedir(e.s) : null,
-        podePedir && e.estado === 'PENDENTE' && !e.s ? h('button', { class: 'btn btn-sec', 'data-teste': 'catalogo-interesse', onclick: async () => {
-          await sync.enfileirar('reobra.estoque.interesse', { id: r.id, interesse: !meu, _nome: auth.usuario?.nome || '' }, { obra_id: obra.id,
-            descricao: (!meu ? 'Interesse em ' : 'Interesse retirado: ') + r.codigo_insumo });
-          toast(!meu ? 'Interesse registrado. O engenheiro da obra será avisado.' : 'Interesse retirado.', 'ok');
-          desenhar();
-        } }, meu ? 'Retirar interesse' : 'Tenho interesse') : null);
+        e.s ? botaoPedir(e.s) : null);
     })) : vazio(entradas.length ? 'Nenhum material encontrado com esse filtro.' : 'Nenhuma outra obra tem sobras ou estoque parado no momento.', 'reciclar'),
     barraPaginas(pg, (p) => { pagina = p; desenhar(); window.scrollTo(0, 0); }));
   };
